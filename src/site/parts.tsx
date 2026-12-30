@@ -70,7 +70,7 @@ export function OptionPicker({ p, value, onChange, missing }: { p: CatalogueProd
     <>
       {p.options.map((o) => (
         <fieldset class="options" key={o.name}>
-          <legend>{o.name}{missing && !value[o.name] && <em> Choisissez une option</em>}</legend>
+          <legend>{o.name}{missing && !o.values.includes(value[o.name]) && <em> Choisissez une option</em>}</legend>
           <div class="chips wrap">
             {o.values.map((v) => (
               <button type="button" key={v} class="chip" aria-pressed={value[o.name] === v} onClick={() => onChange({ ...value, [o.name]: v })}>{v}</button>

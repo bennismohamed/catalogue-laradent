@@ -37,7 +37,9 @@ function App() {
   const [, kind = "", raw = ""] = url.pathname.split("/");
   const slug = raw.toLowerCase();
   useLayoutEffect(() => { if (shop) scrollTo(0, initialScroll()); }, [shop]);
-  useLayoutEffect(() => { const y = takeScroll(); if (y !== null) scrollTo(0, y); if (shop) document.title = title(shop, kind, slug); }, [path, shop]);
+  useLayoutEffect(() => { const y = takeScroll(); if (y !== null) scrollTo(0, y); if (shop) document.title = title(shop, kind, slug);
+    // Clavier et lecteur d'écran repartent du contenu de la nouvelle page.
+    if (y !== null) { const m = document.querySelector("main"); if (m) { m.tabIndex = -1; m.focus({ preventScroll: true }); } } }, [path, shop]);
 
   if (!shop) {
     return failed

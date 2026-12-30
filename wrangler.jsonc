@@ -11,7 +11,7 @@
     // Les fichiers de /assets et les images partent sans passer par le Worker.
     "run_worker_first": ["/*", "!/assets/*", "!/img/*"]
   },
-  "kv_namespaces": [{ "binding": "CATALOGUE", "id": "KV_ID" }],
+  "kv_namespaces": [{ "binding": "CATALOGUE", "id": "5f7fa6f07ea5434cbe09b959275400b8" }],
   "triggers": { "crons": ["17 * * * *"] },
   "vars": {
     "SUPABASE_URL": "https://wdiaezsckvdjqactpryc.supabase.co",

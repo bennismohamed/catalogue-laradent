@@ -21,6 +21,7 @@ export async function api<T>(body: Record<string, unknown>, token?: string): Pro
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout?.(20_000),
     });
   } catch {
     throw new Error("Pas de connexion internet. Réessayez.");
@@ -41,6 +42,12 @@ export function international(phone: string): string {
   if (d.length === 10 && d.startsWith("0")) return "212" + d.slice(1);
   if (d.length === 9 && /^[5-8]/.test(d)) return "212" + d;
   return d;
+}
+
+// Numéro marocain complet, ou numéro étranger avec son indicatif. Même règle dans la fonction « api ».
+export function validPhone(phone: string): boolean {
+  const d = international(phone);
+  return d.startsWith("212") ? /^212[5-8]\d{8}$/.test(d) : /^[1-9]\d{9,14}$/.test(d);
 }
 
 export function greeting(): string {

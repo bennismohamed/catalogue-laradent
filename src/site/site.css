@@ -9,7 +9,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 var(--pad) 24px; }
 .top-in > .round:last-child { margin-right: -10px; }
 .logo { margin-right: auto; padding: 8px 0; }
 .logo img { width: 158px; height: auto; }
-.mark { flex: none; padding: 6px 4px; }
+.mark { flex: none; min-width: 44px; min-height: 44px; display: grid; place-items: center; }
 .mark img { width: 30px; height: auto; }
 .top-title { flex: 1; min-width: 0; padding-left: 4px; font-weight: 650; font-size: 18px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .wa-link { display: flex; align-items: center; gap: 7px; min-height: 44px; color: var(--green); font-weight: 650; }
@@ -94,7 +94,7 @@ main > nav.chips .chip[aria-current] { color: var(--blue); background: var(--blu
 .gallery { display: flex; gap: 10px; margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .gallery > .shot { flex: 0 0 100%; scroll-snap-align: center; padding: 6%; }
 .gallery .icon { position: absolute; right: 12px; bottom: 12px; color: var(--muted); }
-.info { display: grid; gap: 16px; padding-top: 16px; min-width: 0; }
+.info { display: grid; align-content: start; gap: 16px; padding-top: 16px; min-width: 0; }
 .info h1 { font-size: 25px; overflow-wrap: anywhere; }
 .info .options:last-child { margin: 0; }
 .brand-link { justify-self: start; min-height: 32px; margin-bottom: -14px; color: var(--blue); font-weight: 600; }
@@ -116,7 +116,7 @@ main > nav.chips .chip[aria-current] { color: var(--blue); background: var(--blu
 .order { max-width: 640px; }
 .lines li { display: grid; grid-template-columns: 76px minmax(0, 1fr) 44px; gap: 10px 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .lines .shot { grid-row: span 2; align-self: start; border-radius: 12px; }
-.line-text a { font-weight: 600; line-height: 1.28; overflow-wrap: anywhere; }
+.line-text a { display: block; padding: 6px 0; margin: -6px 0; font-weight: 600; line-height: 1.28; overflow-wrap: anywhere; }
 .line-text small { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
 .lines .round { margin: -8px -8px 0 0; color: var(--muted); }
 .line-note { grid-column: 2 / 4; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 12px; }
@@ -124,7 +124,9 @@ main > nav.chips .chip[aria-current] { color: var(--blue); background: var(--blu
 .lines .stepper button:active { background: var(--line); }
 .order form { display: grid; gap: 14px; margin-top: 28px; }
 .or { text-align: center; color: var(--muted); margin: -4px 0; }
-.trap { position: absolute; left: -9999px; }
+.again { grid-column: 2 / 4; min-width: 0; }
+.again .options:last-child { margin: 0; }
+main:focus { outline: none; }
 .sent { max-width: 560px; display: grid; gap: 14px; padding-top: 24px; text-align: center; justify-items: center; }
 .sent h1 { font-size: 25px; }
 .sent .button { width: 100%; }

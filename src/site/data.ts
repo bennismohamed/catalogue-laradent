@@ -73,7 +73,11 @@ function build({ categories, products }: Catalogue): Shop {
       return { p: e.p, score };
     }).filter((r) => r !== null).sort((a, b) => b.score - a.score).map((r) => r.p);
     const exact = run(false);
-    return exact.length ? exact : run(true);
+    // « rely x » pour « RelyX » : le nom collé passe devant.
+    const glued = q.join("");
+    const joined = q.length > 1 && glued.length > 3 ? index.filter((e) => e.joined.includes(glued)).map((e) => e.p) : [];
+    const all = [...new Set([...joined, ...exact])];
+    return all.length ? all : run(true);
   }
 
   return {

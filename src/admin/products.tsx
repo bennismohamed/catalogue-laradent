@@ -238,6 +238,7 @@ export function ProductForm({ id }: { id: number | null }) {
         </fieldset>
         <label class="tick-row switch"><input type="checkbox" checked={draft.active} onChange={(e) => set({ active: e.currentTarget.checked })} /><span>Visible sur le site<small>Décochez pour masquer le produit sans le supprimer.</small></span></label>
         {id && draft.active && slug.current && <a class="link" href={`/produit/${slug.current}`} target="_blank" rel="noopener">Voir sur le site</a>}
+        <p class="hint">Vos changements se voient sur le site en une minute environ.</p>
         <div class="save">{error && <p class="error" role="alert">{error}</p>}<button class="button full" disabled={!!busy}>{busy === "save" ? "Enregistrement…" : "Enregistrer"}</button></div>
       </form></main>
     </>

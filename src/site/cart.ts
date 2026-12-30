@@ -37,4 +37,13 @@ export function add(p: CatalogueProduct, options: Record<string, string> = {}, q
 export const setQty = (key: string, qty: number) =>
   set(qty < 1 ? lines.filter((l) => lineKey(l) !== key) : lines.map((l) => (lineKey(l) === key ? { ...l, qty: Math.min(MAX, qty) } : l)));
 export const setNote = (key: string, note: string) => set(lines.map((l) => (lineKey(l) === key ? { ...l, note } : l)));
+export function setOptions(key: string, options: Record<string, string>) {
+  const line = lines.find((l) => lineKey(l) === key);
+  if (!line) return;
+  const target = keyOf(line.id, options);
+  const twin = lines.find((l) => l !== line && lineKey(l) === target);
+  set(twin
+    ? lines.filter((l) => l !== line).map((l) => (l === twin ? { ...l, qty: Math.min(MAX, l.qty + line.qty) } : l))
+    : lines.map((l) => (l === line ? { ...l, options } : l)));
+}
 export const clear = () => set([]);

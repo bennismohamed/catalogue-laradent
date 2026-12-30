@@ -26,23 +26,31 @@ async function fromDatabase(env: Env, copy: Copy): Promise<string> {
   return body;
 }
 
-async function refresh(env: Env) {
+async function save(env: Env, copy: Copy, body: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(body)));
+  const version = Array.from(hash.slice(0, 10), (b) => b.toString(16).padStart(2, "0")).join("");
+  await env.CATALOGUE.put(copy, body, { metadata: { version } });
+  return version;
+}
+
+// « force » après un enregistrement dans l'admin : la copie lue pour comparer peut dater d'une minute.
+async function refresh(env: Env, force: boolean) {
   await Promise.all((Object.keys(COPIES) as Copy[]).map(async (copy) => {
-    const [fresh, current] = await Promise.all([fromDatabase(env, copy), env.CATALOGUE.get(copy)]);
-    if (fresh !== current) await env.CATALOGUE.put(copy, fresh);
+    const fresh = await fromDatabase(env, copy);
+    if (force || fresh !== (await env.CATALOGUE.get(copy))) await save(env, copy, fresh);
   }));
 }
 
-async function read(env: Env, ctx: ExecutionContext, copy: Copy): Promise<string> {
-  const saved = await env.CATALOGUE.get(copy);
-  if (saved) return saved;
+async function readCopy(env: Env, copy: Copy): Promise<{ body: string; version: string }> {
+  const { value, metadata } = await env.CATALOGUE.getWithMetadata<{ version: string }>(copy);
+  if (value) return { body: value, version: metadata?.version ?? "" };
   const body = await fromDatabase(env, copy);
-  ctx.waitUntil(env.CATALOGUE.put(copy, body));
-  return body;
+  return { body, version: await save(env, copy, body) };
 }
+const read = async (env: Env, copy: Copy) => (await readCopy(env, copy)).body;
 
-const json = (body: string, status = 200, cache = "no-store") =>
-  new Response(body, { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": cache } });
+const json = (body: string, status = 200) =>
+  new Response(body, { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
 const PHOTOS = (env: Env) => `${env.SUPABASE_URL}/storage/v1/object/public/photos`;
 
@@ -76,16 +84,16 @@ function describe(path: string, catalogue: Catalogue): { title: string; text: st
   return null;
 }
 
-async function page(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+async function page(env: Env, url: URL): Promise<Response> {
   const shell = await env.ASSETS.fetch(new URL("/", url));
   let meta: ReturnType<typeof describe>;
   try {
-    meta = describe(url.pathname, JSON.parse(await read(env, ctx, "catalogue")));
+    meta = describe(url.pathname, JSON.parse(await read(env, "catalogue")));
   } catch {
     meta = { title: PAGES["/"][0], text: PAGES["/"][1] };
   }
   const found = meta ?? { title: "Page introuvable | Laradent", text: "" };
-  const head = [`<link rel="canonical" href="${url.origin}${encodeURI(decodeURI(url.pathname))}">`];
+  const head = [`<link rel="canonical" href="${url.origin}${url.pathname.replace(/["<>&]/g, "")}">`];
   const image = meta?.product?.images[0];
   if (image) head.push(`<meta property="og:image" content="${PHOTOS(env)}/l/${image}">`);
   const res = new HTMLRewriter()
@@ -107,7 +115,7 @@ function sitemap(origin: string, c: Catalogue): Response {
   );
 }
 
-async function handle(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname;
 
   if (path === "/api/refresh") {
@@ -120,13 +128,16 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, url: URL): 
       body: "{}",
     });
     if (!check.ok || (await check.text()) !== "true") return json('{"error":"auth"}', 403);
-    await refresh(env);
+    await refresh(env, true);
     return json('{"ok":true}');
   }
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("Méthode non autorisée", { status: 405 });
   if (path === "/api/catalogue" || path === "/api/descriptions") {
     try {
-      return json(await read(env, ctx, path.slice(5) as Copy), 200, "public, max-age=60, stale-while-revalidate=86400");
+      // Toujours revérifié : un produit modifié se voit dès l'ouverture suivante.
+      const { body, version } = await readCopy(env, path.slice(5) as Copy);
+      const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate", ...(version ? { ETag: `W/"${version}"` } : {}) };
+      return version && req.headers.get("If-None-Match")?.includes(version) ? new Response(null, { status: 304, headers }) : new Response(body, { headers });
     } catch {
       return json('{"error":"indisponible"}', 503);
     }
@@ -134,11 +145,11 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, url: URL): 
   if (path === "/robots.txt") {
     return new Response(`User-agent: *\nDisallow: /admin/\nDisallow: /commande\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { "Content-Type": "text/plain" } });
   }
-  if (path === "/sitemap.xml") return sitemap(url.origin, JSON.parse(await read(env, ctx, "catalogue")));
+  if (path === "/sitemap.xml") return sitemap(url.origin, JSON.parse(await read(env, "catalogue")));
   if (path.startsWith("/api/")) return json('{"error":"introuvable"}', 404);
   if (path === "/admin" || path.startsWith("/admin/") || /\.[a-z0-9]+$/i.test(path)) return env.ASSETS.fetch(req);
   if (path.length > 1 && path.endsWith("/")) return Response.redirect(url.origin + path.slice(0, -1) + url.search, 301);
-  return page(req, env, ctx, url);
+  return page(env, url);
 }
 
 const CSP = (env: Env) => [
@@ -150,11 +161,11 @@ const CSP = (env: Env) => [
 ].join("; ");
 
 export default {
-  async fetch(req, env, ctx) {
+  async fetch(req, env) {
     const url = new URL(req.url);
     let res: Response;
     try {
-      res = await handle(req, env, ctx, url);
+      res = await handle(req, env, url);
     } catch (error) {
       console.error(url.pathname, String(error));
       res = new Response("Un problème est survenu. Rechargez la page.", { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -170,6 +181,6 @@ export default {
   },
   // Copie rafraîchie chaque heure : garde aussi la base gratuite active.
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil(refresh(env));
+    ctx.waitUntil(refresh(env, false));
   },
 } satisfies ExportedHandler<Env>;

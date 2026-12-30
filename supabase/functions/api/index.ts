@@ -23,8 +23,24 @@ const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const fail = (status: number, error: string) => reply(status, { error });
 
+// Sur une seule ligne : un nom ne peut pas ajouter de fausses lignes au message WhatsApp.
 const text = (value: unknown, max: number) =>
+  (typeof value === "string" ? value : "").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim().slice(0, max);
+const paragraph = (value: unknown, max: number) =>
   (typeof value === "string" ? value : "").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, max);
+
+// Même règle que src/lib/shared.ts.
+function validPhone(phone: string): boolean {
+  let d = phone.replace(/\D/g, "");
+  if (phone.startsWith("+")) d = d.replace(/^2120/, "212");
+  else {
+    if (d.startsWith("00")) d = d.slice(2);
+    if (d.startsWith("2120")) d = "212" + d.slice(4);
+    else if (d.length === 10 && d.startsWith("0")) d = "212" + d.slice(1);
+    else if (d.length === 9 && /^[5-8]/.test(d)) d = "212" + d;
+  }
+  return d.startsWith("212") ? /^212[5-8]\d{8}$/.test(d) : /^[1-9]\d{9,14}$/.test(d);
+}
 
 async function sha256(value: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
@@ -68,13 +84,18 @@ async function push(devices: Device[], message: { title: string; body: string; u
   return sent;
 }
 
+async function teamDevices(): Promise<Device[]> {
+  const admins = await db.from("admins").select("user_id");
+  const { data } = await db.from("push_subscriptions").select("endpoint,p256dh,auth").in("user_id", (admins.data ?? []).map((a) => a.user_id));
+  return data ?? [];
+}
+
 // Commande ----------------------------------------------------------------
 
 type Option = { name: string; values: string[] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function order(req: Request, body: Record<string, unknown>) {
-  if (body.website) return reply(200, { number: 0 }); // champ caché rempli : robot
   const ref = String(body.ref ?? "");
   if (!UUID.test(ref)) return fail(400, "Commande invalide.");
 
@@ -83,11 +104,11 @@ async function order(req: Request, body: Record<string, unknown>) {
 
   const name = text(body.name, 80);
   const phone = text(body.phone, 30);
-  const digits = phone.replace(/\D/g, "");
   if (name.length < 2) return fail(400, "Indiquez votre nom.");
-  if (digits.length < 9 || digits.length > 15) return fail(400, "Vérifiez votre numéro de téléphone.");
+  if (!validPhone(phone)) return fail(400, "Vérifiez votre numéro de téléphone.");
 
-  const asked = Array.isArray(body.lines) ? body.lines.slice(0, 200) : [];
+  const asked = Array.isArray(body.lines) ? body.lines : [];
+  if (asked.length > 200) return fail(400, "Votre liste est trop longue. Envoyez-la en deux commandes.");
   const ids = [...new Set(asked.map((l) => Number(l?.id)).filter(Number.isInteger))];
   if (!ids.length) return fail(400, "Votre commande est vide.");
   const { data: products, error } = await db.from("products").select("id,name,brand,options,images").in("id", ids).eq("active", true);
@@ -97,47 +118,31 @@ async function order(req: Request, body: Record<string, unknown>) {
   for (const l of asked) {
     const p = byId.get(Number(l?.id));
     const qty = Math.floor(Number(l?.qty));
-    if (!p || !(qty >= 1 && qty <= 9999)) continue;
-    // Seuls les choix qui existent sur le produit sont gardés.
-    const option = (p.options as Option[])
-      .map((o) => {
-        const picked = l?.options?.[o.name];
-        return o.values.includes(picked) ? `${o.name} : ${picked}` : "";
-      })
-      .filter(Boolean).join(" · ");
+    // Rien n'est retiré en silence : le client doit savoir ce qui a changé.
+    if (!p) return fail(409, "Un produit de votre liste n'est plus au catalogue. Rechargez la page.");
+    if (!(qty >= 1 && qty <= 9999)) return fail(400, `Vérifiez la quantité de « ${p.name} ».`);
+    const options = p.options as Option[];
+    if (options.some((o) => !o.values.includes(l?.options?.[o.name]))) {
+      return fail(409, `Les choix de « ${p.name} » ont changé. Rechargez la page et choisissez à nouveau.`);
+    }
+    const option = options.map((o) => `${o.name} : ${l.options[o.name]}`).join(" · ");
     lines.push({ id: p.id, name: p.name, brand: p.brand, option, note: text(l?.note, 120), qty, image: p.images[0] ?? null });
   }
-  if (!lines.length) return fail(400, "Ces produits ne sont plus au catalogue. Rechargez la page.");
 
   // Limite d'envoi : par connexion, et pour tout le site.
-  const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "";
+  const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "";
   const ip_hash = ip ? await sha256(`${ip}|${URL_}`) : null;
-  const hourAgo = new Date(Date.now() - 3600_000).toISOString();
-  const recent = db.from("orders").select("id", { count: "exact", head: true }).gte("created_at", hourAgo);
-  const [mine, all] = await Promise.all([
-    ip_hash ? db.from("orders").select("id", { count: "exact", head: true }).gte("created_at", hourAgo).eq("ip_hash", ip_hash) : { count: 0 },
-    recent,
-  ]);
-  if ((mine.count ?? 0) >= 10 || (all.count ?? 0) >= 100) {
-    return fail(429, "Trop de commandes envoyées. Utilisez WhatsApp ou réessayez dans une heure.");
-  }
-
-  const saved = await db.from("orders").insert({
-    client_ref: ref, name, phone, clinic: text(body.clinic, 120), city: text(body.city, 80),
-    note: text(body.note, 1000), lines, ip_hash,
-  }).select("id").single();
-  if (saved.error) {
-    if (saved.error.code === "23505") {
-      const twin = await db.from("orders").select("id").eq("client_ref", ref).single();
-      return reply(200, { number: twin.data?.id });
-    }
-    throw saved.error;
-  }
-  const number = saved.data.id;
+  const saved = await db.rpc("place_order", {
+    p_ref: ref, p_name: name, p_phone: phone, p_clinic: text(body.clinic, 120), p_city: text(body.city, 80),
+    p_note: paragraph(body.note, 1000), p_lines: lines, p_ip_hash: ip_hash,
+  });
+  if (saved.error) throw saved.error;
+  const number = saved.data as number | null;
+  if (!number) return fail(429, "Trop de commandes envoyées. Utilisez WhatsApp ou réessayez dans une heure.");
 
   const total = lines.reduce((n, l) => n + l.qty, 0);
-  const notify = db.from("push_subscriptions").select("endpoint,p256dh,auth").then(({ data }) =>
-    push(data ?? [], {
+  const notify = teamDevices().then((devices) =>
+    push(devices, {
       title: `Nouvelle commande n° ${number}`,
       body: `${name}${text(body.city, 80) ? `, ${text(body.city, 80)}` : ""} · ${total} article${total > 1 ? "s" : ""}`,
       url: `/admin/#/commandes/${number}`,
@@ -164,7 +169,8 @@ async function access(body: Record<string, unknown>) {
   const email = text(body.email, 200).toLowerCase();
   const password = String(body.password ?? "");
   if (!/^\S+@\S+\.\S+$/.test(email)) return fail(400, "Vérifiez votre adresse e-mail.");
-  if (password.length < 10 || password.length > 72) return fail(400, "Le mot de passe doit avoir au moins 10 caractères.");
+  if (password.length < 10) return fail(400, "Le mot de passe doit avoir au moins 10 caractères.");
+  if (new TextEncoder().encode(password).length > 72) return fail(400, "Ce mot de passe est trop long.");
 
   // Le lien est consommé d'abord : deux envois en même temps ne passent pas.
   const used = await db.from("access_links").update({ used_at: now }).eq("token_hash", token_hash).is("used_at", null).select("token_hash");
@@ -172,19 +178,31 @@ async function access(body: Record<string, unknown>) {
 
   try {
     let userId: string | undefined;
-    const created = await db.auth.admin.createUser({ email, password, email_confirm: true });
-    if (created.data.user) userId = created.data.user.id;
-    else if (created.error?.code === "email_exists") {
-      for (let page = 1; !userId && page < 20; page++) {
+    let created = await db.auth.admin.createUser({ email, password, email_confirm: true });
+    if (created.error?.code === "email_exists") {
+      let known: string | undefined;
+      for (let page = 1; !known && page < 50; page++) {
         const { data } = await db.auth.admin.listUsers({ page, perPage: 200 });
-        userId = data.users.find((u) => u.email?.toLowerCase() === email)?.id;
+        known = data.users.find((u) => u.email?.toLowerCase() === email)?.id;
         if (data.users.length < 200) break;
       }
-      if (userId) {
-        const updated = await db.auth.admin.updateUserById(userId, { password, email_confirm: true });
+      if (!known) throw created.error;
+      const admin = await db.from("admins").select("user_id").eq("user_id", known).maybeSingle();
+      if (admin.data) {
+        const updated = await db.auth.admin.updateUserById(known, { password, email_confirm: true });
         if (updated.error) throw updated.error;
+        userId = known;
+      } else {
+        // Compte ouvert par quelqu'un d'autre avec cet e-mail : remplacé, ses connexions tombent avec lui.
+        const removed = await db.auth.admin.deleteUser(known);
+        if (removed.error) throw removed.error;
+        created = await db.auth.admin.createUser({ email, password, email_confirm: true });
       }
-    } else throw created.error;
+    }
+    if (!userId) {
+      if (created.error) throw created.error;
+      userId = created.data.user?.id;
+    }
     if (!userId) throw new Error("user not found");
     const added = await db.from("admins").upsert({ user_id: userId });
     if (added.error) throw added.error;

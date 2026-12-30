@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { greeting, international, lineText, photo, plural, whatsapp } from "../lib/shared";
 import { db, message, ORDER_FIELDS, type Order } from "./db";
 import { badge } from "./push";
@@ -22,20 +22,27 @@ export function Orders({ onCount }: { onCount: (n: number) => void }) {
   const [fresh, setFresh] = useState(0);
   const [error, setError] = useState("");
 
-  const load = useCallback(async (size = PAGE) => {
+  const size = useRef(PAGE);
+  const latest = useRef(0);
+
+  const load = useCallback(async () => {
+    const turn = ++latest.current;
     const [rows, count] = await Promise.all([
-      db.from("orders").select(ORDER_FIELDS).eq("status", tab).order("id", { ascending: false }).range(0, size),
+      db.from("orders").select(ORDER_FIELDS).eq("status", tab).order("id", { ascending: false }).range(0, size.current),
       db.from("orders").select("id", { count: "exact", head: true }).eq("status", "new"),
     ]);
+    // Réponse d'un onglet déjà quitté.
+    if (turn !== latest.current) return;
     if (rows.error) return setError(message(rows.error));
     setError("");
-    setList((rows.data as Order[]).slice(0, size));
-    setMore(rows.data.length > size);
+    setList((rows.data as Order[]).slice(0, size.current));
+    setMore(rows.data.length > size.current);
     if (count.count !== null) { setFresh(count.count); onCount(count.count); badge(count.count); }
   }, [tab]);
 
   useEffect(() => {
     setList(null);
+    size.current = PAGE;
     load();
     const refresh = () => { if (document.visibilityState === "visible") load(); };
     const pushed = (e: MessageEvent) => { if (e.data === "commande") load(); };
@@ -65,13 +72,13 @@ export function Orders({ onCount }: { onCount: (n: number) => void }) {
             </button></li>
           ))}</ul>
         )}
-        {more && list && <button type="button" class="button ghost full" onClick={() => load(list.length + PAGE)}>Voir plus</button>}
+        {more && list && <button type="button" class="button ghost full" onClick={() => { size.current += PAGE; load(); }}>Voir plus</button>}
       </main>
     </>
   );
 }
 
-export function OrderDetail({ id }: { id: number }) {
+export function OrderDetail({ id, onCount }: { id: number; onCount: (n: number) => void }) {
   const [o, setOrder] = useState<Order | null | undefined>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -90,7 +97,7 @@ export function OrderDetail({ id }: { id: number }) {
     if (error || !data?.length) return setError(message(error) || "Un problème est survenu. Réessayez.");
     setError("");
     if (o) setOrder({ ...o, ...change });
-    db.from("orders").select("id", { count: "exact", head: true }).eq("status", "new").then(({ count }) => { if (count !== null) badge(count); });
+    db.from("orders").select("id", { count: "exact", head: true }).eq("status", "new").then(({ count }) => { if (count !== null) { badge(count); onCount(count); } });
   };
 
   if (!o) return <><Bar title={`Commande n° ${id}`} back="commandes" /><main>{error ? <Failed text={error} retry={load} /> : o === null ? <p class="empty">Cette commande n'existe pas.</p> : <Loading />}</main></>;

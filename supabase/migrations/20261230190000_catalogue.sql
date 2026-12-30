@@ -106,6 +106,29 @@ create table public.push_subscriptions (
 );
 create index push_user_idx on public.push_subscriptions (user_id);
 
+-- Enregistre une commande. Le verrou rend la limite exacte même si plusieurs arrivent ensemble.
+-- Rend le numéro, ou null si la limite est atteinte.
+create function public.place_order(p_ref uuid, p_name text, p_phone text, p_clinic text, p_city text, p_note text, p_lines jsonb, p_ip_hash text)
+returns integer language plpgsql security invoker set search_path = ''
+as $$
+declare v_id integer;
+begin
+  perform pg_advisory_xact_lock(74210);
+  select id into v_id from public.orders where client_ref = p_ref;
+  if found then return v_id; end if;
+  -- L'empreinte de connexion ne sert qu'à cette limite : effacée après un jour.
+  update public.orders set ip_hash = null where ip_hash is not null and created_at < now() - interval '1 day';
+  if (select count(*) from public.orders where ip_hash = p_ip_hash and created_at > now() - interval '1 hour') >= 10
+    or (select count(*) from public.orders where created_at > now() - interval '1 hour') >= 200 then
+    return null;
+  end if;
+  insert into public.orders (client_ref, name, phone, clinic, city, note, lines, ip_hash)
+  values (p_ref, p_name, p_phone, p_clinic, p_city, p_note, p_lines, p_ip_hash) returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.place_order(uuid, text, text, text, text, text, jsonb, text) from public, anon, authenticated;
+grant execute on function public.place_order(uuid, text, text, text, text, text, jsonb, text) to service_role;
+
 -- Droits ------------------------------------------------------------------
 
 revoke all on public.admins, public.access_links, public.app_secrets, public.categories,

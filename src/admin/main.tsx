@@ -148,7 +148,7 @@ function App() {
   const id = Number(arg);
   const page = section === "produits" ? (arg === "nouveau" ? <ProductForm key="new" id={null} /> : id ? <ProductForm key={id} id={id} /> : <Products />)
     : section === "reglages" ? <Settings email={session.user.email ?? ""} />
-    : id ? <OrderDetail id={id} /> : <Orders onCount={setCount} />;
+    : id ? <OrderDetail id={id} onCount={setCount} /> : <Orders onCount={setCount} />;
   const tab = section === "produits" || section === "reglages" ? section : "commandes";
   const TABS = [["commandes", "Commandes", "orders"], ["produits", "Produits", "products"], ["reglages", "Réglages", "settings"]] as const;
   return <>{page}<nav class="bottom">{TABS.map(([k, name, icon]) => (

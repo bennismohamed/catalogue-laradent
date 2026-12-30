@@ -13,11 +13,22 @@ export { WhatsAppIcon } from "../lib/whatsapp-icon";
 
 // Pages après le « # » : l'app installée sur le téléphone s'ouvre toujours à la même adresse.
 const route = () => location.hash.replace(/^#\/?/, "") || "commandes";
-export const useRoute = () => useSyncExternalStore((l) => { addEventListener("hashchange", l); return () => removeEventListener("hashchange", l); }, route);
-
+const listeners = new Set<() => void>();
 let guard: (() => boolean) | null = null;
+let shown = route();
+addEventListener("hashchange", () => {
+  if (route() === shown) return;
+  // Bouton retour du téléphone avec des changements non enregistrés.
+  if (guard && !guard()) return history.pushState(null, "", `#/${shown}`);
+  guard = null;
+  shown = route();
+  listeners.forEach((l) => l());
+});
+export const useRoute = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => shown);
+
 export const setGuard = (g: (() => boolean) | null) => { guard = g; };
 export function open(to: string, replace = false) {
+  if (to === shown) return scrollTo(0, 0);
   if (guard && !guard()) return;
   guard = null;
   if (replace) location.replace(`#/${to}`); else location.hash = `/${to}`;
