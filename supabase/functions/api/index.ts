@@ -151,7 +151,9 @@ async function order(req: Request, body: Record<string, unknown>) {
   ).then(() => {}, (e) => console.error("push", String(e)));
   // Le client n'attend pas l'envoi des notifications.
   // deno-lint-ignore no-explicit-any
-  (globalThis as any).EdgeRuntime?.waitUntil(notify) ?? await notify;
+  const runtime = (globalThis as any).EdgeRuntime;
+  if (runtime) runtime.waitUntil(notify);
+  else await notify;
   return reply(200, { number });
 }
 
