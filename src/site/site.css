@@ -42,10 +42,12 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 var(--pad) 24px; }
 .chips::-webkit-scrollbar { display: none; }
 .chips.wrap { flex-wrap: wrap; }
 .switcher { position: sticky; top: var(--top); z-index: 15; background: #fff; border-bottom: 1px solid var(--line); }
-.switcher .chips { max-width: 1120px; margin: 0 auto; padding: 4px var(--pad) 10px; }
-main > nav.chips { margin: 0 calc(-1 * var(--pad)); padding: 12px var(--pad) 0; }
-main > nav.chips .chip { background: none; padding: 8px 12px; min-height: 40px; box-shadow: inset 0 0 0 1.5px var(--line); font-size: 15px; }
-main > nav.chips .chip[aria-current] { color: var(--blue); background: var(--blue-soft); box-shadow: inset 0 0 0 1.5px var(--blue); }
+.pickers { display: flex; gap: 10px; max-width: 1120px; margin: 0 auto; padding: 4px var(--pad) 10px; }
+.picker { flex: 1 1 0; min-width: 0; min-height: 58px; padding: 7px 10px 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 6px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line); text-align: left; font-weight: 650; line-height: 1.25; }
+.picker > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
+.picker .icon { width: 20px; color: var(--blue); }
+.picker:active { background: var(--blue-soft); }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; color: var(--muted); }
 .select { display: flex; align-items: center; gap: 6px; min-height: 44px; color: var(--ink); font-weight: 600; }
 .select[aria-pressed="true"] { color: var(--blue); }
@@ -89,7 +91,8 @@ main > nav.chips .chip[aria-current] { color: var(--blue); background: var(--blu
 
 .choices a, .choices button { width: 100%; min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 550; }
 .choices span { color: var(--muted); font-weight: 400; }
-.choices [aria-pressed="true"] { color: var(--blue); font-weight: 700; }
+.choices .deep { padding-left: 20px; font-weight: 450; }
+.choices [aria-current], .choices [aria-pressed="true"] { color: var(--blue); font-weight: 700; }
 
 .gallery { display: flex; gap: 10px; margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .gallery > .shot { flex: 0 0 100%; scroll-snap-align: center; padding: 6%; }

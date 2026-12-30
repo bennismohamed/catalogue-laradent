@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { photo, plain, plural, slugify } from "../lib/shared";
+import { loadBrands } from "./brands";
 import { db, message, publish, type AdminCategory, type Product } from "./db";
 import { Bar, Failed, Icon, Loading, open, setGuard } from "./ui";
 
@@ -9,7 +10,8 @@ let categories: AdminCategory[] | null = null;
 let view = { query: "", filter: "all", y: 0 };
 export const forgetProducts = () => { cache = null; categories = null; view = { query: "", filter: "all", y: 0 }; };
 
-async function loadAll(): Promise<Product[]> {
+export const products = async () => cache ?? (await loadAll());
+export async function loadAll(): Promise<Product[]> {
   const all: Product[] = [];
   for (let from = 0; ; from += 500) {
     const { data, error } = await db.from("products").select(FIELDS).order("id", { ascending: false }).range(from, from + 499);
@@ -48,6 +50,7 @@ export function Products() {
       <Bar title="Produits"><button type="button" class="button small" onClick={() => open("produits/nouveau")}><Icon name="plus" />Ajouter</button></Bar>
       <main>
         <input type="search" class="find" placeholder="Nom ou marque" aria-label="Chercher un produit" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+        <button type="button" class="link manage" onClick={() => open("marques")}>Gérer les marques</button>
         <div class="chips">{FILTERS.map(([k, name, test]) => <button type="button" key={k} class="chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{name}{list && k !== "all" ? ` (${list.filter(test).length})` : ""}</button>)}</div>
         {error ? <Failed text={error} retry={load} /> : !list ? <Loading /> : (
           <><p class="hint count">{plural(shown.length, "produit")}</p>
@@ -99,6 +102,8 @@ async function upload(file: File): Promise<string> {
 }
 
 type Draft = Omit<Product, "id" | "slug" | "options"> & { options: { name: string; values: string }[] };
+// Un nom de marque n'a jamais d'espace au début.
+const NEW = " nouvelle";
 const blank: Draft = { name: "", brand: "", description: "", options: [], images: [], category_ids: [], active: true };
 const values = (s: string) => [...new Set(s.split(/[,;\n]/).map((v) => v.trim()).filter(Boolean))];
 
@@ -106,6 +111,7 @@ export function ProductForm({ id }: { id: number | null }) {
   const [draft, setDraft] = useState<Draft | null>(id ? null : blank);
   const [cats, setCats] = useState(categories);
   const [brands, setBrands] = useState<string[]>([]);
+  const [newBrand, setNewBrand] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<"" | "photo" | "save">("");
@@ -121,7 +127,7 @@ export function ProductForm({ id }: { id: number | null }) {
         categories = c.data;
       }
       setCats(categories);
-      setBrands([...new Set((cache ?? (await loadAll())).map((p) => p.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")));
+      setBrands(await loadBrands());
       if (id) {
         // Toujours relu : une autre personne a pu le modifier.
         const { data, error } = await db.from("products").select(FIELDS).eq("id", id).maybeSingle();
@@ -166,6 +172,7 @@ export function ProductForm({ id }: { id: number | null }) {
     if (!draft.category_ids.length) return setError("Choisissez au moins une catégorie.");
     if (options.some((o) => !o.name || !o.values.length)) return setError("Chaque option a besoin d'un nom et de choix, par exemple Taille : S, M, L.");
     if (new Set(options.map((o) => o.name)).size !== options.length) return setError("Deux options ont le même nom.");
+    if (newBrand && !draft.brand.trim()) return setError("Écrivez le nom de la nouvelle marque, ou choisissez « Sans marque ».");
     setBusy("save"); setError("");
     // « bisco » et « BISCO » restent une seule marque.
     const typed = draft.brand.trim();
@@ -219,8 +226,13 @@ export function ProductForm({ id }: { id: number | null }) {
           </ul>
         </fieldset>
         <label class="field"><span>Nom</span><input value={draft.name} maxLength={200} onInput={(e) => set({ name: e.currentTarget.value })} /></label>
-        <label class="field"><span>Marque</span><input value={draft.brand} maxLength={80} list="brands" autocomplete="off" onInput={(e) => set({ brand: e.currentTarget.value })} /></label>
-        <datalist id="brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
+        <label class="field"><span>Marque</span>
+          <select value={newBrand ? NEW : draft.brand} onChange={(e) => { const v = e.currentTarget.value; setNewBrand(v === NEW); set({ brand: v === NEW ? "" : v }); }}>
+            <option value="">Sans marque</option>
+            <option value={NEW}>+ Nouvelle marque</option>
+            {[...new Set(newBrand || !draft.brand ? brands : [...brands, draft.brand])].map((b) => <option key={b} value={b}>{b}</option>)}
+          </select></label>
+        {newBrand && <label class="field"><span>Nom de la nouvelle marque</span><input value={draft.brand} maxLength={80} autocomplete="off" onInput={(e) => set({ brand: e.currentTarget.value })} /></label>}
         <fieldset><legend>Catégories</legend>{branch(null, 0)}</fieldset>
         <label class="field"><span>Description</span><textarea rows={9} maxLength={20000} value={draft.description} onInput={(e) => set({ description: e.currentTarget.value })} />
           <small>Une ligne qui commence par « - » devient une puce. Une ligne qui finit par « : » devient un titre.</small></label>

@@ -94,38 +94,45 @@ function BrandFilter({ items, value, onChange }: { items: CatalogueProduct[]; va
   );
 }
 
-// Le bouton choisi reste visible dans une rangée qui défile.
-function Row({ items, active, label }: { items: { key: string; name: string; href: string }[]; active: string; label: string }) {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const box = ref.current, el = box?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (box && el) box.scrollLeft = el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2;
-  }, [active]);
-  return <nav class="chips" ref={ref} aria-label={label}>{items.map((i) => <a key={i.key} class="chip" href={i.href} aria-current={i.key === active ? "page" : undefined}>{i.name}</a>)}</nav>;
+type Choice = { slug: string; name: string; count: number; depth: number };
+// Liste déroulante : un bouton qui dit où l'on est, et toutes les possibilités d'un coup.
+function Picker({ label, title, value, items, active }: { label: string; title: string; value: string; items: Choice[]; active: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" class="picker" aria-haspopup="dialog" onClick={() => setOpen(true)}><span><small>{label}</small>{value}</span><Icon name="down" /></button>
+      {open && (
+        <Sheet title={title} onClose={() => setOpen(false)}>
+          <ul class="choices">{items.map((c) => (
+            <li key={c.slug + c.name}><a href={`/categorie/${c.slug}`} class={c.depth ? "deep" : undefined} aria-current={c.slug === active ? "page" : undefined} onClick={() => setOpen(false)}>{c.name}<span>{c.count}</span></a></li>
+          ))}</ul>
+        </Sheet>
+      )}
+    </>
+  );
 }
 
 export function CategoryPage({ shop, slug, brand }: { shop: Shop; slug: string; brand: string }) {
   const cat = shop.categoryBySlug.get(slug);
   if (!cat || !shop.inCategory(cat.id).length) return <NotFound />;
-  const trail = [cat];
-  while (trail[0].parent) trail.unshift(shop.categories.find((c) => c.id === trail[0].parent)!);
-  const root = trail[0];
-  const levels = trail.map((c) => ({ parent: c, kids: shop.children(c.id) })).filter((l) => l.kids.length);
+  let root = cat;
+  while (root.parent) root = shop.categories.find((c) => c.id === root.parent)!;
+  const choice = (c: typeof cat, depth = 0): Choice => ({ slug: c.slug, name: c.name, count: shop.inCategory(c.id).length, depth });
+  const below = (id: number, depth: number): Choice[] => shop.children(id).flatMap((c) => [choice(c, depth), ...below(c.id, depth + 1)]);
+  const types = below(root.id, 0);
   const all = shop.inCategory(cat.id);
   const items = brand ? all.filter((p) => p.brand === brand) : all;
-  const url = (s: string) => `/categorie/${s}`;
   return (
     <>
-      <Header title={root.name} />
-      <div class="switcher"><Row label="Catégories" active={root.slug} items={shop.children(null).map((c) => ({ key: c.slug, name: c.name, href: url(c.slug) }))} /></div>
+      <Header title={cat.name} />
+      <div class="switcher"><div class="pickers">
+        <Picker label="Catégorie" title="Catégories" value={root.name} active={root.slug} items={shop.children(null).map((c) => choice(c))} />
+        {types.length > 0 && <Picker label="Type" title={root.name} value={cat === root ? "Tout voir" : cat.name} active={cat.slug} items={[{ ...choice(root), name: "Tout voir" }, ...types]} />}
+      </div></div>
       <main>
         <h1 class="sr">{cat.name}</h1>
-        {levels.map(({ parent, kids }, i) => (
-          <Row key={parent.id} label={`Dans ${parent.name}`} active={trail[i + 1]?.slug ?? parent.slug}
-            items={[{ key: parent.slug, name: "Tout", href: url(parent.slug) }, ...kids.map((c) => ({ key: c.slug, name: c.name, href: url(c.slug) }))]} />
-        ))}
         <div class="bar"><span>{plural(items.length, "produit")}</span>
-          <BrandFilter items={all} value={brand} onChange={(b) => go(url(slug) + (b ? `?marque=${encodeURIComponent(b)}` : ""), true)} /></div>
+          <BrandFilter items={all} value={brand} onChange={(b) => go(`/categorie/${slug}` + (b ? `?marque=${encodeURIComponent(b)}` : ""), true)} /></div>
         {items.length ? <Grid items={items} /> : <p class="empty">Aucun produit de cette marque ici.</p>}
       </main>
     </>

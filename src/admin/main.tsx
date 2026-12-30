@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import "@fontsource-variable/figtree";
 import "./admin.css";
 import { api } from "../lib/shared";
+import { Brands } from "./brands";
 import { db, message } from "./db";
 import { OrderDetail, Orders } from "./orders";
 import { forgetProducts, ProductForm, Products } from "./products";
@@ -110,6 +111,7 @@ function Settings({ email }: { email: string }) {
           {info && <p role="status">{info}</p>}
         </section>
         {!installed() && !isIos() && canInstall && <section><h2>App</h2><button type="button" class="button ghost full" onClick={async () => { await installPrompt?.prompt(); installPrompt = null; setCanInstall(false); }}>Installer l'app sur cet appareil</button></section>}
+        <section><h2>Catalogue</h2><button type="button" class="button ghost full" onClick={() => open("marques")}>Gérer les marques</button></section>
         <section><h2>Compte</h2><p>{email}</p>
           <a class="link" href="/" target="_blank" rel="noopener">Voir le site</a>
           <button type="button" class="button ghost full" onClick={async () => { await disablePush().catch(() => {}); badge(0); await db.auth.signOut({ scope: "local" }); }}>Se déconnecter</button>
@@ -147,9 +149,10 @@ function App() {
 
   const id = Number(arg);
   const page = section === "produits" ? (arg === "nouveau" ? <ProductForm key="new" id={null} /> : id ? <ProductForm key={id} id={id} /> : <Products />)
+    : section === "marques" ? <Brands />
     : section === "reglages" ? <Settings email={session.user.email ?? ""} />
     : id ? <OrderDetail id={id} onCount={setCount} /> : <Orders onCount={setCount} />;
-  const tab = section === "produits" || section === "reglages" ? section : "commandes";
+  const tab = section === "marques" ? "produits" : section === "produits" || section === "reglages" ? section : "commandes";
   const TABS = [["commandes", "Commandes", "orders"], ["produits", "Produits", "products"], ["reglages", "Réglages", "settings"]] as const;
   return <>{page}<nav class="bottom">{TABS.map(([k, name, icon]) => (
     <button type="button" key={k} aria-current={tab === k ? "page" : undefined} onClick={() => open(k)}><span><Icon name={icon} />{k === "commandes" && count > 0 && <b>{count > 99 ? "99+" : count}</b>}</span>{name}</button>

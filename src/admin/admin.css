@@ -31,7 +31,19 @@ main { max-width: 680px; margin: 0 auto; padding: 0 16px 24px; }
 .products li { content-visibility: auto; contain-intrinsic-size: auto 83px; }
 .count { padding: 12px 0 2px; }
 .find { width: 100%; min-height: 50px; padding: 10px 16px; margin-bottom: 12px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 16px; -webkit-appearance: none; appearance: none; }
-.chips { display: flex; gap: 8px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.manage { min-height: 44px; margin: -4px 0 6px; }
+.add-brand { display: flex; gap: 8px; align-items: start; }
+.add-brand .find { flex: 1; min-width: 0; }
+.add-brand .button { min-height: 50px; padding: 6px 18px; }
+.brands > li { border-bottom: 1px solid var(--line); }
+.brands li > button { width: 100%; min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; overflow-wrap: anywhere; }
+.brands strong { font-weight: 600; min-width: 0; }
+.brands li > button span { flex: none; font-size: 14px; color: var(--muted); }
+.edit-brand { display: grid; gap: 12px; padding: 16px 0; }
+.edit-brand .link { min-height: 44px; justify-self: start; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.danger { color: var(--red); }
 .form { display: grid; gap: 20px; }
 .form legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
 .form fieldset { min-width: 0; }
