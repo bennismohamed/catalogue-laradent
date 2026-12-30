@@ -10,10 +10,11 @@
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="/img/icon-192.png" />
     <link rel="apple-touch-icon" href="/img/apple.png" />
-    <link rel="preload" href="/api/catalogue" as="fetch" crossorigin="anonymous" />
+    <link rel="preload" href="/api/catalogue" as="fetch" crossorigin="anonymous" fetchpriority="low" />
+    <!--head-->
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><!--page--></div>
     <noscript>Activez JavaScript pour voir le catalogue, ou écrivez-nous sur WhatsApp au 06 61 91 86 40.</noscript>
     <script type="module" src="/src/site/main.tsx"></script>
   </body>

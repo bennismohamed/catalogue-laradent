@@ -22,9 +22,9 @@ function set(next: CartLine[]) {
   listeners.forEach((l) => l());
 }
 // Même liste dans deux onglets ouverts.
-addEventListener("storage", (e) => { if (e.key === KEY) { lines = load(); listeners.forEach((l) => l()); } });
+if (typeof document !== "undefined") addEventListener("storage", (e) => { if (e.key === KEY) { lines = load(); listeners.forEach((l) => l()); } });
 
-export const useCart = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => lines);
+export const useCart = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => lines);
 export const quantity = (cart: CartLine[], id: number) => cart.reduce((n, l) => n + (l.id === id ? l.qty : 0), 0);
 
 export function add(p: CatalogueProduct, options: Record<string, string> = {}, qty = 1, note = "") {

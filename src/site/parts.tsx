@@ -129,6 +129,8 @@ export function Card({ p, eager }: { p: CatalogueProduct; eager?: boolean }) {
   );
 }
 
+// Dans la page envoyée par le Worker : les premières cartes seulement, le reste s'ajoute dans le navigateur.
+const FIRST = typeof document === "undefined" ? 12 : Infinity;
 export const Grid = ({ items }: { items: CatalogueProduct[] }) => (
-  <ul class="grid">{items.map((p, i) => <Card key={p.id} p={p} eager={i < 6} />)}</ul>
+  <ul class="grid">{items.slice(0, FIRST).map((p, i) => <Card key={p.id} p={p} eager={i < 4} />)}</ul>
 );

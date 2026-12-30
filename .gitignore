@@ -8,3 +8,4 @@ supabase/.branches
 *.csv
 import.json
 .DS_Store
+public/photos

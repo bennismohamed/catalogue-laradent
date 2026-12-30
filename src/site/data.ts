@@ -1,5 +1,5 @@
 import type { Catalogue, CatalogueProduct, Category } from "../lib/types";
-import { plain, slugify } from "../lib/shared";
+import { byName, plain, slugify } from "../lib/shared";
 
 export type Brand = { name: string; slug: string; count: number };
 export type Shop = {
@@ -22,7 +22,10 @@ export function loadDescriptions(): Promise<Record<string, string>> {
     .then((r) => { if (!r.ok) throw new Error("descriptions"); return r.json() as Promise<Record<string, string>>; })
     .then((d) => (descriptions = d), (e) => { loading = null; throw e; }));
 }
-export const description = (id: number) => descriptions?.[id];
+// Celle du produit ouvert en premier arrive déjà dans la page.
+let first: { id: number; text: string } | null = null;
+export const setFirst = (value: typeof first) => { first = value; };
+export const description = (id: number) => descriptions?.[id] ?? (first?.id === id ? first.text : undefined);
 
 export async function loadShop(): Promise<Shop> {
   const res = await fetch("/api/catalogue");
@@ -30,7 +33,7 @@ export async function loadShop(): Promise<Shop> {
   return build(await res.json());
 }
 
-function build({ categories, products }: Catalogue): Shop {
+export function build({ categories, products }: Catalogue): Shop {
   const byCat = new Map(categories.map((c) => [c.id, c]));
   // Un produit rangé dans une sous-catégorie appartient aussi à ses parentes.
   const membership = new Map<number, Set<number>>();
@@ -45,19 +48,22 @@ function build({ categories, products }: Catalogue): Shop {
 
   const counts = new Map<string, number>();
   for (const p of products) if (p.brand) counts.set(p.brand, (counts.get(p.brand) ?? 0) + 1);
-  const brands = [...counts].map(([name, count]) => ({ name, count, slug: slugify(name) })).sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
+  const brands = [...counts].map(([name, count]) => ({ name, count, slug: slugify(name) })).sort((a, b) => byName(a.name, b.name));
 
   const words = (s: string) => plain(s).split(/[^a-z0-9.%]+/).filter(Boolean);
-  const index = products.map((p) => ({
+  // Préparé à la première recherche, pas au chargement.
+  const prepare = () => products.map((p) => ({
     p,
     name: words(p.name),
     joined: words(p.name).join(""),
     other: [...words(p.brand), ...[...membership.get(p.id)!].flatMap((id) => words(byCat.get(id)!.name)), ...p.options.flatMap((o) => o.values.flatMap(words))],
   }));
+  let index: ReturnType<typeof prepare>;
 
   function search(query: string): CatalogueProduct[] {
     const q = words(query);
     if (!q.length) return [];
+    index ??= prepare();
     const run = (fuzzy: boolean) => index.map((e) => {
       let score = 0;
       for (const w of q) {

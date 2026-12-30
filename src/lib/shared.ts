@@ -1,15 +1,18 @@
 import type { OrderLine } from "./types";
 
-export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL ?? "https://wdiaezsckvdjqactpryc.supabase.co";
+export const SUPABASE_URL: string = import.meta.env?.VITE_SUPABASE_URL ?? "https://wdiaezsckvdjqactpryc.supabase.co";
 // Clé publique : elle ne donne accès qu'à ce que les règles de la base autorisent.
-export const SUPABASE_KEY: string = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_dQ1D2tTu6vVxyzK81pnayQ_qrJHqT95";
+export const SUPABASE_KEY: string = import.meta.env?.VITE_SUPABASE_KEY ?? "sb_publishable_dQ1D2tTu6vVxyzK81pnayQ_qrJHqT95";
 export const WHATSAPP = "212661918640";
 export const WHATSAPP_LABEL = "06 61 91 86 40";
 
-export const photo = (file: string, size: "s" | "l") => `${SUPABASE_URL}/storage/v1/object/public/photos/${size}/${file}`;
+// Même adresse que le site : pas de deuxième connexion à ouvrir. Les photos ajoutées dans l'admin passent par le Worker.
+export const photo = (file: string, size: "s" | "l") => `/photos/${size}/${file}`;
 
 export const plain = (s: string) =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/gi, "oe").toLowerCase();
+// Ordre alphabétique sans accents ni majuscules. localeCompare en français coûte 5 ms au premier appel.
+export const byName = (a: string, b: string) => { const x = plain(a), y = plain(b); return x < y ? -1 : x > y ? 1 : 0; };
 export const slugify = (s: string) => plain(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;

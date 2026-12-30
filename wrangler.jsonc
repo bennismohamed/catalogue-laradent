@@ -8,9 +8,11 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "none",
-    // Les fichiers de /assets et les images partent sans passer par le Worker.
-    "run_worker_first": ["/*", "!/assets/*", "!/img/*"]
+    // Le Worker dessine ces pages. Un fichier présent (assets, images, photos) part sans passer par lui,
+    // et tout le reste lui revient, y compris une photo ajoutée dans l'admin après la publication.
+    "run_worker_first": ["/", "/index.html", "/admin", "/admin/*"]
   },
+  "observability": { "enabled": true },
   "kv_namespaces": [{ "binding": "CATALOGUE", "id": "5f7fa6f07ea5434cbe09b959275400b8" }],
   "triggers": { "crons": ["17 * * * *"] },
   "vars": {

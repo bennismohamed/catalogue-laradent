@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { CatalogueProduct } from "../lib/types";
-import { photo, plural, slugify, WHATSAPP, WHATSAPP_LABEL, whatsapp } from "../lib/shared";
+import { byName, photo, plural, slugify, WHATSAPP, WHATSAPP_LABEL, whatsapp } from "../lib/shared";
 import { add, useCart } from "./cart";
 import { description, loadDescriptions, type Shop } from "./data";
-import { back, go } from "./router";
+import { back, go, moved } from "./router";
 import { Grid, Icon, OptionPicker, Photo, Sheet, Stepper, WhatsAppIcon } from "./parts";
 
 export function Header({ title, fallback = "/" }: { title?: string; fallback?: string }) {
@@ -11,10 +11,10 @@ export function Header({ title, fallback = "/" }: { title?: string; fallback?: s
     <header class="top">
       <div class="top-in">
         {title === undefined
-          ? <a href="/" class="logo"><img src="/img/logo.png" width="172" height="40" alt="Laradent" /></a>
+          ? <a href="/" class="logo"><img src="/img/logo.webp" width="172" height="40" alt="Laradent" /></a>
           : <>
               <button type="button" class="round" aria-label="Retour" onClick={() => back(fallback)}><Icon name="back" /></button>
-              <a href="/" class="mark" aria-label="Accueil Laradent"><img src="/img/mark.png" width="34" height="31" alt="" /></a>
+              <a href="/" class="mark" aria-label="Accueil Laradent"><img src="/img/mark.webp" width="34" height="31" alt="" /></a>
               <span class="top-title">{title}</span>
             </>}
         {title === undefined
@@ -48,7 +48,7 @@ export function Home({ shop }: { shop: Shop }) {
         <ul class="tiles">
           {tiles.map(({ c, p, count }, i) => (
             <li key={c.id}><a href={`/categorie/${c.slug}`} class="tile">
-              <span class="shot"><Photo p={p} eager={i < 6} /></span>
+              <span class="shot"><Photo p={p} eager={i < 4} /></span>
               <span class="tile-name">{c.name}</span>
               <span class="tile-count">{plural(count, "produit")}</span>
             </a></li>
@@ -77,7 +77,7 @@ function BrandFilter({ items, value, onChange }: { items: CatalogueProduct[]; va
   const counts = new Map<string, number>();
   for (const p of items) if (p.brand) counts.set(p.brand, (counts.get(p.brand) ?? 0) + 1);
   if (counts.size < 2 && !value) return null;
-  const list = [...counts].sort((a, b) => a[0].localeCompare(b[0], "fr", { sensitivity: "base" }));
+  const list = [...counts].sort((a, b) => byName(a[0], b[0]));
   const pick = (b: string) => { onChange(b); setOpen(false); };
   return (
     <>
@@ -247,7 +247,7 @@ function Product({ shop, p }: { shop: Shop; p: CatalogueProduct }) {
       <main class="product">
         <div class="gallery">
           {p.images.length ? p.images.map((f, i) => (
-            <button type="button" key={f} class="shot" aria-label="Agrandir la photo" onClick={() => setZoom(i)}><img src={photo(f, "l")} alt={i ? "" : p.name} loading={i ? "lazy" : "eager"} /><Icon name="zoom" /></button>
+            <button type="button" key={f} class="shot" aria-label="Agrandir la photo" onClick={() => setZoom(i)}><img src={photo(f, "l")} alt={i ? "" : p.name} loading={i ? "lazy" : "eager"} style={!i && moved() ? { background: `url(${photo(f, "s")}) center / contain no-repeat` } : undefined} /><Icon name="zoom" /></button>
           )) : <span class="shot"><Photo p={p} /></span>}
         </div>
         {p.images.length > 1 && <p class="hint center">{p.images.length} photos, glissez pour les voir</p>}

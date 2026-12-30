@@ -1,6 +1,8 @@
 // Worker du catalogue : sert les pages et une copie du catalogue gardée dans KV.
 // Le site reste donc en ligne même si la base de données est en pause.
 import type { Catalogue, CatalogueProduct } from "../src/lib/types";
+import { build, type Shop } from "../src/site/data";
+import { draw } from "./draw";
 
 interface Env {
   ASSETS: Fetcher;
@@ -52,8 +54,6 @@ const read = async (env: Env, copy: Copy) => (await readCopy(env, copy)).body;
 const json = (body: string, status = 200) =>
   new Response(body, { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
-const PHOTOS = (env: Env) => `${env.SUPABASE_URL}/storage/v1/object/public/photos`;
-
 const PAGES: Record<string, [string, string]> = {
   "/": ["Laradent, produits médico-dentaires au Maroc", "Catalogue Laradent : matériaux, instruments et consommables pour cabinets dentaires. Commandez en ligne ou sur WhatsApp."],
   "/commande": ["Ma commande | Laradent", "Votre liste de produits Laradent."],
@@ -61,50 +61,95 @@ const PAGES: Record<string, [string, string]> = {
   "/marques": ["Toutes les marques | Laradent", "Les marques du catalogue Laradent."],
 };
 
-const slugify = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-
-function describe(path: string, catalogue: Catalogue): { title: string; text: string; product?: CatalogueProduct } | null {
+function describe(path: string, shop: Shop): { title: string; text: string; product?: CatalogueProduct } | null {
   if (PAGES[path]) return { title: PAGES[path][0], text: PAGES[path][1] };
   const [, kind, slug, extra] = path.split("/");
   if (!slug || extra) return null;
   if (kind === "produit") {
-    const p = catalogue.products.find((x) => x.slug === slug);
+    const p = shop.bySlug.get(slug);
     if (!p) return null;
     const name = p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? `${p.name} ${p.brand}` : p.name;
     return { title: `${name} | Laradent`, text: `${name} : commandez chez Laradent, en ligne ou sur WhatsApp.`, product: p };
   }
   if (kind === "categorie") {
-    const c = catalogue.categories.find((x) => x.slug === slug);
+    const c = shop.categoryBySlug.get(slug);
     return c ? { title: `${c.name} | Laradent`, text: `${c.name} : tous les produits du catalogue Laradent.` } : null;
   }
   if (kind === "marque") {
-    const p = catalogue.products.find((x) => x.brand && slugify(x.brand) === slug);
-    return p ? { title: `${p.brand} | Laradent`, text: `Les produits ${p.brand} du catalogue Laradent.` } : null;
+    const b = shop.brands.find((x) => x.slug === slug);
+    return b ? { title: `${b.name} | Laradent`, text: `Les produits ${b.name} du catalogue Laradent.` } : null;
   }
   return null;
 }
 
-async function page(env: Env, url: URL): Promise<Response> {
-  const shell = await env.ASSETS.fetch(new URL("/", url));
-  let meta: ReturnType<typeof describe>;
-  try {
-    meta = describe(url.pathname, JSON.parse(await read(env, "catalogue")));
-  } catch {
-    meta = { title: PAGES["/"][0], text: PAGES["/"][1] };
+// Gardé en mémoire entre deux visites. Au-delà d'une minute, la page part avec cette copie et la
+// suivante est relue derrière ; le navigateur revérifie de toute façon le catalogue à l'ouverture.
+type Memory = { shop: Shop; descriptions: string; at: number };
+let memory: Memory | null = null;
+let shell: string | null = null;
+
+// Un bouton touché avant que la page soit active est retenu, puis appuyé dès qu'elle l'est (src/site/main.tsx).
+const EARLY = 'addEventListener("click",window.early=e=>{window.tapped=e.target.closest&&e.target.closest("button")||window.tapped},true)';
+let earlyHash: string | null = null;
+async function allowEarly(): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(EARLY)));
+  return (earlyHash = `'sha256-${btoa(String.fromCharCode(...hash))}'`);
+}
+
+async function remember(env: Env): Promise<Memory> {
+  const [catalogue, descriptions] = await Promise.all([read(env, "catalogue"), read(env, "descriptions").catch(() => "{}")]);
+  return (memory = { shop: build(JSON.parse(catalogue)), descriptions, at: Date.now() });
+}
+async function recall(env: Env, ctx: ExecutionContext): Promise<Memory> {
+  const age = memory ? Date.now() - memory.at : Infinity;
+  if (!memory || age > 600_000) return remember(env);
+  if (age > 60_000) { memory.at = Date.now() - 1; ctx.waitUntil(remember(env).catch(() => {})); }
+  return memory;
+}
+
+const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+async function page(env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+  const [html, known] = await Promise.all([
+    shell ?? env.ASSETS.fetch(new URL("/", url)).then((r) => r.text()).then((t) => (shell = t)),
+    recall(env, ctx).catch(() => null),
+  ]);
+  let meta: ReturnType<typeof describe> = { title: PAGES["/"][0], text: PAGES["/"][1] };
+  let body = "", head = `<script>${EARLY}</script><link rel="canonical" href="${escape(url.origin + url.pathname)}">`;
+  if (known) {
+    let { shop, descriptions } = known;
+    meta = describe(url.pathname, shop);
+    // Peut-être un produit ajouté à l'instant.
+    if (!meta) { ({ shop, descriptions } = await remember(env)); meta = describe(url.pathname, shop); }
+    const product = meta?.product;
+    const text = product ? (JSON.parse(descriptions) as Record<string, string>)[product.id] ?? "" : "";
+    try {
+      body = draw(shop, url.pathname + url.search, product && { id: product.id, text });
+    } catch (error) {
+      // Le navigateur sait dessiner la page tout seul.
+      console.error("draw", url.pathname, String(error));
+    }
+    if (product) {
+      if (product.images[0]) head += `<meta property="og:image" content="${url.origin}/photos/l/${product.images[0]}">`;
+      body += `</div><script type="application/json" id="description">${JSON.stringify({ id: product.id, text }).replace(/</g, "\\u003c")}</script><div>`;
+    }
   }
-  const found = meta ?? { title: "Page introuvable | Laradent", text: "" };
-  const head = [`<link rel="canonical" href="${url.origin}${url.pathname.replace(/["<>&]/g, "")}">`];
-  const image = meta?.product?.images[0];
-  if (image) head.push(`<meta property="og:image" content="${PHOTOS(env)}/l/${image}">`);
-  const res = new HTMLRewriter()
-    .on("title", { element: (e) => { e.setInnerContent(found.title); } })
-    .on('meta[name="description"], meta[property="og:description"]', { element: (e) => { e.setAttribute("content", found.text); } })
-    .on('meta[property="og:title"]', { element: (e) => { e.setAttribute("content", found.title); } })
-    .on("head", { element: (e) => { e.append(head.join(""), { html: true }); } })
-    .transform(new Response(shell.body, { status: meta ? 200 : 404, headers: shell.headers }));
-  res.headers.delete("ETag");
-  res.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
-  return res;
+  const { title, text } = meta ?? { title: "Page introuvable | Laradent", text: "" };
+  const out = html
+    .replace(/<title>[^<]*/, () => `<title>${escape(title)}`)
+    .replace(/(<meta property="og:title" content=")[^"]*/, (_, a) => a + escape(title))
+    .replace(/(<meta (?:name="|property="og:)description" content=")[^"]*/g, (_, a) => a + escape(text))
+    .replace("<!--head-->", () => head)
+    .replace("<!--page-->", () => body);
+  return new Response(out, { status: meta ? 200 : 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" } });
+}
+
+// Les photos du départ sont servies directement par Cloudflare. Ici : celles ajoutées depuis dans l'admin.
+async function newPhoto(env: Env, path: string): Promise<Response> {
+  if (!/^\/photos\/[sl]\/[\w-]+\.\w+$/.test(path)) return new Response("Photo introuvable", { status: 404 });
+  const res = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public${path}`, { cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 31536000, "400-599": 0 } } });
+  if (!res.ok) return new Response("Photo introuvable", { status: 404, headers: { "Cache-Control": "no-store" } });
+  return new Response(res.body, { headers: { "Content-Type": res.headers.get("Content-Type") ?? "image/webp", "Cache-Control": "public, max-age=31536000, immutable" } });
 }
 
 function sitemap(origin: string, c: Catalogue): Response {
@@ -115,7 +160,7 @@ function sitemap(origin: string, c: Catalogue): Response {
   );
 }
 
-async function handle(req: Request, env: Env, url: URL): Promise<Response> {
+async function handle(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const path = url.pathname;
 
   if (path === "/api/refresh") {
@@ -147,13 +192,15 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   }
   if (path === "/sitemap.xml") return sitemap(url.origin, JSON.parse(await read(env, "catalogue")));
   if (path.startsWith("/api/")) return json('{"error":"introuvable"}', 404);
+  if (path.startsWith("/photos/")) return newPhoto(env, path);
   if (path === "/admin" || path.startsWith("/admin/") || /\.[a-z0-9]+$/i.test(path)) return env.ASSETS.fetch(req);
   if (path.length > 1 && path.endsWith("/")) return Response.redirect(url.origin + path.slice(0, -1) + url.search, 301);
-  return page(env, url);
+  return page(env, ctx, url);
 }
 
-const CSP = (env: Env) => [
+const CSP = (env: Env, script: string) => [
   "default-src 'self'",
+  `script-src 'self' ${script}`,
   `img-src 'self' data: blob: ${env.SUPABASE_URL}`,
   `connect-src 'self' ${env.SUPABASE_URL}`,
   "style-src 'self' 'unsafe-inline'",
@@ -161,11 +208,11 @@ const CSP = (env: Env) => [
 ].join("; ");
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     let res: Response;
     try {
-      res = await handle(req, env, url);
+      res = await handle(req, env, ctx, url);
     } catch (error) {
       console.error(url.pathname, String(error));
       res = new Response("Un problème est survenu. Rechargez la page.", { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -174,7 +221,7 @@ export default {
     res.headers.set("X-Content-Type-Options", "nosniff");
     res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     res.headers.set("Strict-Transport-Security", "max-age=31536000");
-    if (res.headers.get("Content-Type")?.includes("text/html")) res.headers.set("Content-Security-Policy", CSP(env));
+    if (res.headers.get("Content-Type")?.includes("text/html")) res.headers.set("Content-Security-Policy", CSP(env, earlyHash ?? (await allowEarly())));
     // L'adresse de test et l'admin restent hors de Google.
     if (url.hostname.endsWith(".workers.dev") || url.pathname.startsWith("/admin")) res.headers.set("X-Robots-Tag", "noindex, nofollow");
     return res;
