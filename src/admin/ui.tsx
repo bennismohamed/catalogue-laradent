@@ -1,0 +1,31 @@
+import { useSyncExternalStore } from "preact/compat";
+
+const PATHS = {
+  back: "M15 5l-7 7 7 7", plus: "M12 5v14M5 12h14", close: "M6 6l12 12M18 6L6 18", check: "M5 12.5l4.5 4.5L19 7.5",
+  orders: "M6 3h12l2 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8zM4 8h16M9 12h6",
+  products: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+  phone: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z",
+  camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+};
+export const Icon = ({ name }: { name: keyof typeof PATHS }) => <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
+export { WhatsAppIcon } from "../lib/whatsapp-icon";
+
+// Pages après le « # » : l'app installée sur le téléphone s'ouvre toujours à la même adresse.
+const route = () => location.hash.replace(/^#\/?/, "") || "commandes";
+export const useRoute = () => useSyncExternalStore((l) => { addEventListener("hashchange", l); return () => removeEventListener("hashchange", l); }, route);
+
+let guard: (() => boolean) | null = null;
+export const setGuard = (g: (() => boolean) | null) => { guard = g; };
+export function open(to: string, replace = false) {
+  if (guard && !guard()) return;
+  guard = null;
+  if (replace) location.replace(`#/${to}`); else location.hash = `/${to}`;
+  scrollTo(0, 0);
+}
+
+export function Bar({ title, back, children }: { title: string; back?: string; children?: preact.ComponentChildren }) {
+  return <header class="top">{back && <button type="button" class="round" aria-label="Retour" onClick={() => open(back)}><Icon name="back" /></button>}<h1>{title}</h1>{children}</header>;
+}
+export const Loading = () => <p class="empty hint" role="status">Chargement…</p>;
+export const Failed = ({ text, retry }: { text: string; retry: () => void }) => <div class="empty"><p class="error" role="alert">{text}</p><button type="button" class="button" onClick={retry}>Réessayer</button></div>;
