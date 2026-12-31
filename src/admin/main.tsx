@@ -11,8 +11,9 @@ import { db, message } from "./db";
 import { OrderDetail, Orders } from "./orders";
 import { forgetProducts, ProductForm, Products } from "./products";
 import { Shelf } from "./shelf";
+import { Tree } from "./tree";
 import { badge, disablePush, enablePush, installed, isIos, pushState, register, testPush, type PushState } from "./push";
-import { Bar, Failed, Icon, Loading, open, useRoute } from "./ui";
+import { Bar, Failed, Icon, Loading, open, useRoute, useWide } from "./ui";
 
 type InstallPrompt = Event & { prompt: () => Promise<unknown> };
 let installPrompt: InstallPrompt | null = null;
@@ -85,6 +86,7 @@ const MENU = [
 ] as const;
 
 function Settings() {
+  const wide = useWide();
   const [state, setState] = useState<PushState>("loading");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -106,7 +108,7 @@ function Settings() {
     setBusy(false);
   };
   const leave = async () => {
-    if (!confirm(state === "on" ? "Se déconnecter ? Ce téléphone ne recevra plus de notifications." : "Se déconnecter ?")) return;
+    if (!confirm(state === "on" ? "Se déconnecter ? Cet appareil ne recevra plus de notifications." : "Se déconnecter ?")) return;
     await disablePush().catch(() => {});
     badge(0);
     await db.auth.signOut({ scope: "local" });
@@ -122,13 +124,14 @@ function Settings() {
             <div><strong>Sur iPhone, ajoutez d'abord l'app à l'écran d'accueil :</strong>
               <ol><li>ouvrez cette page dans Safari ;</li><li>touchez Partager, puis « Sur l'écran d'accueil » ;</li><li>ouvrez l'app Laradent, connectez-vous et revenez ici.</li></ol></div>
           ) : state === "unsupported" ? <p>Ce navigateur ne reçoit pas de notifications. Sur Android, utilisez Chrome.</p>
-            : state === "denied" ? <p>Elles sont bloquées. Autorisez-les pour Laradent dans les réglages du téléphone, puis rouvrez l'app.</p>
+            : state === "denied" ? <p>Elles sont bloquées. Autorisez-les pour Laradent dans les réglages de l'appareil, puis rouvrez l'app.</p>
             : <button type="button" class="button full" disabled={busy} onClick={enable}>{busy ? "Activation…" : "Activer les notifications"}</button>}
         </section>}
         {info && <p class={state === "on" ? "ok" : ""} role="status">{info}</p>}
-        <ul class="menu">{MENU.map(([to, name, text, icon]) => (
+        {!wide && <ul class="menu">{MENU.map(([to, name, text, icon]) => (
           <li key={to}><button type="button" onClick={() => open(to)}><i><Icon name={icon} /></i><span><strong>{name}</strong><small>{text}</small></span><Icon name="next" /></button></li>
-        ))}</ul>
+        ))}</ul>}
+        {wide && state === "on" && <p class="ok"><Icon name="check" />Les notifications sont actives sur cet appareil.</p>}
         <ul class="menu">
           <li><a href="/" target="_blank" rel="noopener"><i><Icon name="globe" /></i><span><strong>Voir le site</strong></span><Icon name="next" /></a></li>
           {!installed() && !isIos() && canInstall && <li><button type="button" onClick={async () => { await installPrompt?.prompt(); installPrompt = null; setCanInstall(false); }}><i><Icon name="install" /></i><span><strong>Installer l'app sur cet appareil</strong></span></button></li>}
@@ -141,6 +144,7 @@ function Settings() {
 
 function App() {
   const route = useRoute();
+  const wide = useWide();
   const [session, setSession] = useState<Session | null | undefined>();
   const [allowed, setAllowed] = useState<boolean | string | undefined>();
   const [count, setCount] = useState(0);
@@ -169,14 +173,26 @@ function App() {
     : section === "bannieres" ? <Banners />
     : section === "categories" && sub ? <Shelf key={route} id={id || 0} adding={sub === "ajouter" && id > 0} />
     : section === "categories" ? <Categories key={id || "all"} id={id || null} />
-    : section === "marques" ? <Brands />
+    : section === "marques" ? <Brands name={decodeURIComponent(arg)} />
     : section === "reglages" ? <Settings />
-    : id ? <OrderDetail id={id} onCount={setCount} /> : <Orders onCount={setCount} />;
+    : id && !wide ? <OrderDetail id={id} onCount={setCount} /> : <Orders id={id || 0} onCount={setCount} />;
   const tab = section === "produits" ? "produits" : ["reglages", "categories", "marques", "bannieres"].includes(section) ? "reglages" : "commandes";
   const TABS = [["commandes", "Commandes", "orders"], ["produits", "Produits", "products"], ["reglages", "Réglages", "settings"]] as const;
-  return <>{page}<nav class="bottom">{TABS.map(([k, name, icon]) => (
-    <button type="button" key={k} aria-current={tab === k ? "page" : undefined} onClick={() => open(k)}><span><Icon name={icon} />{k === "commandes" && count > 0 && <b>{count > 99 ? "99+" : count}</b>}</span>{name}</button>
-  ))}</nav></>;
+  const badgeOf = (k: string) => k === "commandes" && count > 0 && <b>{count > 99 ? "99+" : count}</b>;
+  const SIDE = [TABS[0], TABS[1], ...MENU.map(([k, name, , icon]) => [k, name, icon] as const), TABS[2]];
+  const here = SIDE.some(([k]) => k === section) ? section : "commandes";
+  // Même structure dans les deux cas : changer la taille de la fenêtre ne perd pas une saisie.
+  return <>
+    {wide && <nav class="side" aria-label="Menu">
+      <img src="/img/logo.png" width="150" height="35" alt="Laradent" />
+      {SIDE.map(([k, name, icon]) => <button type="button" key={k} aria-current={here === k ? "page" : undefined} onClick={() => open(k)}><Icon name={icon} />{name}{badgeOf(k)}</button>)}
+      <a href="/" target="_blank" rel="noopener"><Icon name="globe" />Voir le site</a>
+    </nav>}
+    <div class="stage">{wide && section === "categories" && <Tree id={id || 0} home={!sub && !id} />}<div class="page">{page}</div></div>
+    {!wide && <nav class="bottom">{TABS.map(([k, name, icon]) => (
+      <button type="button" key={k} aria-current={tab === k ? "page" : undefined} onClick={() => open(k)}><span><Icon name={icon} />{badgeOf(k)}</span>{name}</button>
+    ))}</nav>}
+  </>;
 }
 
 render(<App />, document.getElementById("app")!);

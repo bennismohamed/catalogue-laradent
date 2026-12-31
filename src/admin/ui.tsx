@@ -30,6 +30,11 @@ addEventListener("hashchange", () => {
 });
 export const useRoute = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => shown);
 
+// Ordinateur : menu à gauche, listes et fiches côte à côte. En dessous, l'écran du téléphone.
+const screen = matchMedia("(min-width: 1000px)");
+export const isWide = () => screen.matches;
+export const useWide = () => useSyncExternalStore((l) => { screen.addEventListener("change", l); return () => screen.removeEventListener("change", l); }, isWide);
+
 export const setGuard = (g: (() => boolean) | null) => { guard = g; };
 export function open(to: string, replace = false) {
   if (to === shown) return scrollTo(0, 0);
@@ -40,7 +45,10 @@ export function open(to: string, replace = false) {
 }
 
 export function Bar({ title, back, children }: { title: string; back?: string; children?: preact.ComponentChildren }) {
-  return <header class="top">{back && <button type="button" class="round" aria-label="Retour" onClick={() => open(back)}><Icon name="back" /></button>}<h1>{title}</h1>{children}</header>;
+  // Sur ordinateur, le menu et l'arbre des catégories remplacent ce retour.
+  const wide = useWide();
+  const known = wide && back && (back === "reglages" || back === "commandes" || (back.startsWith("categories") && !shown.endsWith("/ajouter")));
+  return <header class="top">{back && !known && <button type="button" class="round" aria-label="Retour" onClick={() => open(back)}><Icon name="back" /></button>}<h1>{title}</h1>{children}</header>;
 }
 export const Loading = () => <p class="empty hint" role="status">Chargement…</p>;
 export const Failed = ({ text, retry }: { text: string; retry: () => void }) => <div class="empty"><p class="error" role="alert">{text}</p><button type="button" class="button" onClick={retry}>Réessayer</button></div>;

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { plain, plural, slugify } from "../lib/shared";
 import { db, message, publish, type AdminCategory, type Product } from "./db";
 import { loadAll, products } from "./products";
-import { Bar, Failed, Icon, Loading, open, setGuard } from "./ui";
+import { Bar, Failed, Icon, Loading, open, setGuard, useWide } from "./ui";
+import { CategoryTabs } from "./tree";
 
 type Problem = { code?: string; message?: string } | null;
 let cache: AdminCategory[] | null = null;
@@ -12,7 +13,9 @@ export async function loadCategories(fresh = false): Promise<AdminCategory[]> {
   if (cache && !fresh) return cache;
   const { data, error } = await db.from("categories").select("id,parent_id,name,slug,position").order("position").order("id");
   if (error) throw error;
-  return (cache = data);
+  cache = data;
+  dispatchEvent(new Event("catalogue"));
+  return data;
 }
 
 export const kids = (all: AdminCategory[], id: number | null) => all.filter((c) => c.parent_id === id);
@@ -32,10 +35,10 @@ export function CategoryPicker({ all, title, allowed = () => true, top, onPick, 
   const [at, setAt] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   useEffect(() => {
-    const d = ref.current!;
+    const d = ref.current!, from = document.activeElement as HTMLElement | null;
     d.showModal();
     document.documentElement.classList.add("locked");
-    return () => { document.documentElement.classList.remove("locked"); d.close(); };
+    return () => { document.documentElement.classList.remove("locked"); d.close(); setTimeout(() => { if (from?.isConnected) from.focus(); }); };
   }, []);
   const here = all.find((c) => c.id === at);
   const useful = (c: AdminCategory): boolean => allowed(c) || kids(all, c.id).some(useful);
@@ -69,6 +72,7 @@ export function CategoryPicker({ all, title, allowed = () => true, top, onPick, 
 }
 
 export function Categories({ id }: { id: number | null }) {
+  const wide = useWide();
   const [all, setAll] = useState<AdminCategory[] | null>(null);
   const [list, setList] = useState<Product[]>([]);
   const [loadError, setLoadError] = useState("");
@@ -158,6 +162,7 @@ export function Categories({ id }: { id: number | null }) {
     <>
       <Bar title={me ? me.name : "Catégories"} back={back} />
       <main class="cat-page">
+        {me && wide && <CategoryTabs id={me.id} settings />}
         {error && <p class="error" role="alert">{error}</p>}
         {info && <p class="ok" role="status">{info}</p>}
         {me && <form class="form" onSubmit={save}>
@@ -165,8 +170,8 @@ export function Categories({ id }: { id: number | null }) {
           <div class="field"><span>Rangée dans</span><button type="button" class="choose" onClick={() => setPicking("parent")}><span>{parent ? pathOf(all, parent).map((c) => c.name).join(" › ") : "Aucune, c'est une catégorie principale"}</span><Icon name="down" /></button></div>
           {dirty && <button class="button full" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>}
         </form>}
-        {me && <ul class="menu"><li><button type="button" onClick={() => open(`categories/${me.id}/produits`)}><i><Icon name="products" /></i><span><strong>{n ? `Voir les ${n > 1 ? `${n} produits` : "produits"}` : "Ajouter des produits"}</strong><small>Ajouter, retirer, déplacer</small></span><Icon name="next" /></button></li></ul>}
-        {!me && orphans > 0 && <ul class="menu"><li><button type="button" onClick={() => open("categories/0/produits")}><i><Icon name="products" /></i><span><strong>Sans catégorie</strong><small>{plural(orphans, "produit")} à ranger</small></span><Icon name="next" /></button></li></ul>}
+        {me && !wide && <ul class="menu"><li><button type="button" onClick={() => open(`categories/${me.id}/produits`)}><i><Icon name="products" /></i><span><strong>{n ? `Voir les ${n > 1 ? `${n} produits` : "produits"}` : "Ajouter des produits"}</strong><small>Ajouter, retirer, déplacer</small></span><Icon name="next" /></button></li></ul>}
+        {!me && !wide && orphans > 0 && <ul class="menu"><li><button type="button" onClick={() => open("categories/0/produits")}><i><Icon name="products" /></i><span><strong>Sans catégorie</strong><small>{plural(orphans, "produit")} à ranger</small></span><Icon name="next" /></button></li></ul>}
         {depth < 3 && <section>
           {me && <h2>Sous-catégories</h2>}
           <form class="add-brand" onSubmit={add}>

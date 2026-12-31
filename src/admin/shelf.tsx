@@ -3,11 +3,13 @@ import { photo, plain, plural } from "../lib/shared";
 import { CategoryPicker, knownCategories, loadCategories, pathOf, under } from "./categories";
 import { db, message, publish, type Product } from "./db";
 import { knownProducts, loadAll } from "./products";
-import { Bar, Failed, Icon, Loading, open, setGuard } from "./ui";
+import { Bar, Failed, Icon, Loading, open, setGuard, useWide } from "./ui";
+import { CategoryTabs } from "./tree";
 
 // Les produits d'une catégorie : en cocher plusieurs pour les ajouter, les retirer ou les déplacer.
 // id 0 : les produits sans catégorie.
 export function Shelf({ id, adding }: { id: number; adding: boolean }) {
+  const wide = useWide();
   const [cats, setCats] = useState(knownProducts() && knownCategories());
   const [list, setList] = useState<Product[]>(knownProducts() ?? []);
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
@@ -78,15 +80,16 @@ export function Shelf({ id, adding }: { id: number; adding: boolean }) {
     <>
       <Bar title={title} back={back}>{id > 0 && !adding && <button type="button" class="button small" onClick={() => open(`categories/${id}/ajouter`)}><Icon name="plus" />Ajouter</button>}</Bar>
       <main class="shelf">
+        {wide && id > 0 && !adding && <CategoryTabs id={id} settings={false} />}
         {(error || loadError) && <p class="error" role="alert">{error || loadError}</p>}
         {info && <p class="ok" role="status">{info}</p>}
         {!id && all.length > 0 && <p class="hint">Ces produits restent visibles dans la recherche et par marque, mais dans aucune catégorie.</p>}
         {all.length > 0 && <input type="search" class="find" placeholder="Nom, marque ou catégorie" aria-label="Chercher un produit" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />}
         {all.length > 0 && <div class="shelf-top"><span class="hint">{plural(shown.length, "produit")}</span>{shown.length > 1 && <button type="button" class="link" onClick={tickAll}>{every ? "Tout décocher" : "Tout cocher"}</button>}</div>}
-        {!all.length ? <p class="empty hint">{id ? adding ? "Tous les produits sont déjà dans cette catégorie." : "Aucun produit ici. Touchez « Ajouter »." : "Tous les produits ont une catégorie."}</p>
+        {!all.length ? <p class="empty hint">{id ? adding ? "Tous les produits sont déjà dans cette catégorie." : "Aucun produit ici. Le bouton « Ajouter » est en haut." : "Tous les produits ont une catégorie."}</p>
           : !shown.length && <p class="empty hint">Aucun produit trouvé.</p>}
         <ul class="ticks">{shown.map((p) => {
-          const where = p.category_ids.filter((c) => c !== id).map((c) => paths.get(c)).filter(Boolean).join(", ");
+          const where = p.category_ids.filter((c) => c !== id).map((c) => (wide ? paths.get(c)?.split(" › ").pop() : paths.get(c))).filter(Boolean).join(", ");
           return <li key={p.id}><label><input type="checkbox" checked={ticked.has(p.id)} onChange={() => tick(p.id)} />
             <span class="thumb">{p.images[0] && <img src={photo(p.images[0], "s")} alt="" loading="lazy" />}</span>
             <span><strong>{p.name}</strong><small>{p.brand || "Sans marque"}{!p.active && <em> · Masqué</em>}</small>{where && <small>{where}</small>}</span></label></li>;

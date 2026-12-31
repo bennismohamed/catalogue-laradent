@@ -148,11 +148,14 @@ function Editor({ row, file: first, data, onClose, onDone }: { row: Row | null; 
   return (
     <>
       <header class="top"><button type="button" class="round" aria-label="Retour" onClick={() => { if (!dirty || confirm("Quitter sans enregistrer la bannière ?")) onClose(); }}><Icon name="back" /></button><h1>{row ? "Modifier la bannière" : "Nouvelle bannière"}</h1></header>
-      <main><form class="form" onSubmit={save} noValidate>
+      <main><form class="form banner-form" onSubmit={save} noValidate>
+        <div class="banner-side">
         <div class="banner-preview">{made ? <img src={made.url} alt="Aperçu de la bannière" /> : row && !file ? <img src={photo(row.image, "l")} alt="Bannière actuelle" /> : <Loading />}</div>
         {made && !made.fits && <div class="tabs"><button type="button" aria-pressed={!made.whole} onClick={() => setWhole(false)}>Remplir le cadre</button><button type="button" aria-pressed={made.whole} onClick={() => setWhole(true)}>Image entière</button></div>}
         {made?.small && <p class="notice">Cette image est petite, elle sera un peu floue.</p>}
         <Pick plain text="Changer l'image" onFile={(f) => { setWhole(null); setMade(null); setFile(f); }} />
+        </div>
+        <div class="form">
         <label class="field"><span>Quand le client touche la bannière</span>
           <select value={kind} onChange={(e) => { setKind(e.currentTarget.value); setSlug(""); setQuery(""); }}>
             <option value="">Rien ne s'ouvre</option><option value="categorie">Ouvrir une catégorie</option><option value="produit">Ouvrir un produit</option>
@@ -167,6 +170,7 @@ function Editor({ row, file: first, data, onClose, onDone }: { row: Row | null; 
               ))}</ul> : <p class="hint count">Aucun produit trouvé.</p>)}</div>)}
         <label class="tick-row switch"><input type="checkbox" checked={active} onChange={(e) => setActive(e.currentTarget.checked)} /><span>Visible sur le site<small>Décochez pour la garder sans la montrer.</small></span></label>
         {row && <button type="button" class="link danger" disabled={busy} onClick={remove}>Supprimer cette bannière</button>}
+        </div>
         <div class="save">{error && <p class="error" role="alert">{error}</p>}<button class="button full" disabled={busy || (!!file && !made)}>{busy ? "Enregistrement…" : "Enregistrer"}</button></div>
       </form></main>
     </>
