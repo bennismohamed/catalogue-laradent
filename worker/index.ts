@@ -11,6 +11,10 @@ interface Env {
   SUPABASE_KEY: string;
 }
 
+// L'adresse du site. Les autres (www, adresse de test) y renvoient ou la citent.
+const HOST = "laradent-store.ma";
+const SITE = `https://${HOST}`;
+
 const COPIES = { catalogue: "catalogue", descriptions: "descriptions" } as const;
 type Copy = keyof typeof COPIES;
 
@@ -115,7 +119,7 @@ async function page(env: Env, ctx: ExecutionContext, url: URL): Promise<Response
     recall(env, ctx).catch(() => null),
   ]);
   let meta: ReturnType<typeof describe> = { title: PAGES["/"][0], text: PAGES["/"][1] };
-  let body = "", head = `<script>${EARLY}</script><link rel="canonical" href="${escape(url.origin + url.pathname)}">`;
+  let body = "", head = `<script>${EARLY}</script><link rel="canonical" href="${escape(SITE + url.pathname)}">`;
   if (known) {
     let { shop, descriptions } = known;
     meta = describe(url.pathname, shop);
@@ -130,7 +134,7 @@ async function page(env: Env, ctx: ExecutionContext, url: URL): Promise<Response
       console.error("draw", url.pathname, String(error));
     }
     if (product) {
-      if (product.images[0]) head += `<meta property="og:image" content="${url.origin}/photos/l/${product.images[0]}">`;
+      if (product.images[0]) head += `<meta property="og:image" content="${SITE}/photos/l/${product.images[0]}">`;
       body += `</div><script type="application/json" id="description">${JSON.stringify({ id: product.id, text }).replace(/</g, "\\u003c")}</script><div>`;
     }
   }
@@ -152,16 +156,17 @@ async function newPhoto(env: Env, path: string): Promise<Response> {
   return new Response(res.body, { headers: { "Content-Type": res.headers.get("Content-Type") ?? "image/webp", "Cache-Control": "public, max-age=31536000, immutable" } });
 }
 
-function sitemap(origin: string, c: Catalogue): Response {
+function sitemap(c: Catalogue): Response {
   const paths = ["/", "/marques", ...c.categories.map((x) => `/categorie/${x.slug}`), ...c.products.map((x) => `/produit/${x.slug}`)];
   return new Response(
-    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map((p) => `<url><loc>${origin}${p}</loc></url>`).join("")}</urlset>`,
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map((p) => `<url><loc>${SITE}${p}</loc></url>`).join("")}</urlset>`,
     { headers: { "Content-Type": "application/xml", "Cache-Control": "public, max-age=3600" } },
   );
 }
 
 async function handle(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const path = url.pathname;
+  if (url.hostname === `www.${HOST}` || (url.hostname === HOST && url.protocol === "http:")) return Response.redirect(SITE + path + url.search, 301);
 
   if (path === "/api/refresh") {
     if (req.method !== "POST") return json('{"error":"method"}', 405);
@@ -188,9 +193,9 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext, url: URL): 
     }
   }
   if (path === "/robots.txt") {
-    return new Response(`User-agent: *\nDisallow: /admin/\nDisallow: /commande\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { "Content-Type": "text/plain" } });
+    return new Response(`User-agent: *\nDisallow: /admin/\nDisallow: /commande\nSitemap: ${SITE}/sitemap.xml\n`, { headers: { "Content-Type": "text/plain" } });
   }
-  if (path === "/sitemap.xml") return sitemap(url.origin, JSON.parse(await read(env, "catalogue")));
+  if (path === "/sitemap.xml") return sitemap(JSON.parse(await read(env, "catalogue")));
   if (path.startsWith("/api/")) return json('{"error":"introuvable"}', 404);
   if (path.startsWith("/photos/")) return newPhoto(env, path);
   if (path === "/admin" || path.startsWith("/admin/") || /\.[a-z0-9]+$/i.test(path)) return env.ASSETS.fetch(req);
