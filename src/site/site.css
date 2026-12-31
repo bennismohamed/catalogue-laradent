@@ -18,14 +18,14 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 var(--pad) 24px; }
 .search-link .icon { color: var(--blue); }
 .search { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 17px; background: #fff; -webkit-appearance: none; appearance: none; }
 
-/* Pleine largeur. Sur ordinateur, l'image garde son format entier au milieu d'une bande. */
+/* Téléphone : d'un bord à l'autre. Écran large : même largeur que le contenu. L'image est toujours entière (5:2). */
 .banners { margin-bottom: 14px; }
 .banners ul { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; background: var(--shot); }
 .banners ul::-webkit-scrollbar { display: none; }
-.banners li { flex: 0 0 100%; height: min(50vw, 400px); scroll-snap-align: start; scroll-snap-stop: always; }
-.banners a { display: block; height: 100%; }
+.banners li { flex: 0 0 100%; aspect-ratio: 5 / 2; scroll-snap-align: start; scroll-snap-stop: always; }
+.banners a { display: block; }
 .banners a:focus-visible { outline-offset: -4px; }
-.banners img { height: 100%; width: 100%; max-width: 800px; margin: 0 auto; object-fit: cover; }
+.banners img { width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; }
 .dots { display: flex; justify-content: center; }
 .dots button { width: 30px; height: 32px; display: grid; place-items: center; }
 .dots button::before { content: ""; width: 8px; height: 8px; border-radius: 9px; background: #b9c5ce; transition: width .2s; }
@@ -153,6 +153,8 @@ main:focus { outline: none; }
 
 @media (min-width: 640px) {
   :root { --pad: 24px; }
+  .banners { max-width: 1120px; margin: 4px auto 16px; padding: 0 var(--pad); }
+  .banners ul { border-radius: var(--r); }
   .tiles, .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 18px; }
   .product { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; padding-top: 12px; }
   .product .gallery { margin: 0; padding: 0; align-self: start; }

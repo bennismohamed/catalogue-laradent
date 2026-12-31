@@ -72,7 +72,7 @@ main { max-width: 680px; margin: 0 auto; padding: 0 16px 24px; }
 .banner-page { display: grid; gap: 14px; }
 .banner-list { display: grid; gap: 22px; }
 .banner-open { display: block; width: 100%; }
-.banner-open img, .banner-preview img { width: 100%; height: auto; aspect-ratio: 2; object-fit: cover; border-radius: 14px; background: var(--shot); }
+.banner-open img, .banner-preview img { width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; border-radius: 14px; background: var(--shot); }
 .banner-list > li > .hint { margin-top: 6px; overflow-wrap: anywhere; }
 .banner-list .off img { opacity: .4; }
 .banner-tools { display: flex; align-items: center; gap: 4px; }

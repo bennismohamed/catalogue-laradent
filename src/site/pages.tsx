@@ -70,7 +70,7 @@ function Banners({ shop }: { shop: Shop }) {
     <section class="banners" aria-label="À la une">
       <ul ref={track} onScroll={(e) => setAt(Math.min(banners.length - 1, Math.round(e.currentTarget.scrollLeft / step())))}>{banners.map((b, i) => {
         const name = target(b);
-        const img = (!i || rest) && <img src={photo(b.image, "l")} width="1080" height="540" alt={name ?? "Annonce Laradent"} decoding="async" fetchpriority={i ? "low" : "high"} />;
+        const img = (!i || rest) && <img src={photo(b.image, "l")} width="1280" height="512" alt={name ?? "Annonce Laradent"} decoding="async" fetchpriority={i ? "low" : "high"} />;
         // Un produit masqué depuis : la bannière reste, sans lien.
         return <li key={b.id}>{name ? <a href={b.link}>{img}</a> : img}</li>;
       })}</ul>

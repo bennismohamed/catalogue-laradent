@@ -71,7 +71,7 @@ export function Banners() {
     <>
       <Bar title="Bannières" back="reglages" />
       <main class="banner-page">
-        <p class="hint">Les images en haut de la page d'accueil. Format conseillé : 1600 × 800 pixels, deux fois plus large que haut.</p>
+        <p class="hint">Les images en haut de la page d'accueil. Format conseillé : 2000 × 800 pixels, soit 2,5 fois plus large que haut.</p>
         <Pick text="Ajouter une bannière" onFile={(file) => { setInfo(""); setError(""); setEdit({ row: null, file }); }} />
         {error && <p class="error" role="alert">{error}</p>}
         {info && <p class="ok" role="status">{info}</p>}

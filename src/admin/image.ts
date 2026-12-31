@@ -44,8 +44,8 @@ export async function uploadPhoto(file: File): Promise<string> {
   return name;
 }
 
-export const BANNER = [1080, 540] as const;
-// Image choisie -> bannière 2:1. « whole » montre l'image entière, avec des bords de la couleur de son coin.
+export const BANNER = [1280, 512] as const;
+// Image choisie -> bannière 5:2. « whole » montre l'image entière, avec des bords de la couleur de son coin.
 export const makeBanner = (file: File, whole: boolean) => decode(file, async (img) => {
   const [W, H] = BANNER, w = img.naturalWidth, h = img.naturalHeight;
   const [c, g] = canvas(W, H);
