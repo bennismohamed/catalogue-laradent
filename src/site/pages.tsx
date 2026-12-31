@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Banner, CatalogueProduct } from "../lib/types";
-import { byName, photo, plural, slugify, WHATSAPP, WHATSAPP_LABEL, whatsapp } from "../lib/shared";
+import { byName, photo, plain, plural, slugify, WHATSAPP, WHATSAPP_LABEL, whatsapp } from "../lib/shared";
 import { add, useCart } from "./cart";
 import { description, loadDescriptions, type Shop } from "./data";
 import { back, go, moved } from "./router";
@@ -81,14 +81,16 @@ function Banners({ shop }: { shop: Shop }) {
 
 export function Home({ shop }: { shop: Shop }) {
   const tiles = useMemo(() => covers(shop), [shop]);
-  const top = useMemo(() => [...shop.brands].sort((a, b) => b.count - a.count).slice(0, 12), [shop]);
   return (
     <>
       <Header />
       <Banners shop={shop} />
       <main>
         <h1 class="sr">Catalogue Laradent, produits médico-dentaires</h1>
-        <a href="/recherche" class="search-link"><Icon name="search" />Chercher parmi {shop.products.length} produits</a>
+        <div class="find">
+          <a href="/recherche" class="search-link"><Icon name="search" /><span>Chercher un produit</span></a>
+          <BrandLink shop={shop} />
+        </div>
         <ul class="tiles">
           {tiles.map(({ c, p, count }, i) => (
             <li key={c.id}><a href={`/categorie/${c.slug}`} class="tile">
@@ -98,11 +100,6 @@ export function Home({ shop }: { shop: Shop }) {
             </a></li>
           ))}
         </ul>
-        <section class="brands">
-          <h2>Marques</h2>
-          <div class="chips wrap">{top.map((b) => <a key={b.slug} class="chip" href={`/marque/${b.slug}`}>{b.name}</a>)}</div>
-          <a class="more" href="/marques">Voir les {shop.brands.length} marques</a>
-        </section>
       </main>
       <Footer />
     </>
@@ -116,24 +113,50 @@ export const Footer = () => (
   </footer>
 );
 
+// Les marques, avec un champ pour réduire la liste en tapant.
+function BrandSheet({ brands, value, all, onPick, onClose }: { brands: { name: string; count: number }[]; value?: string; all?: number; onPick: (name: string) => void; onClose: () => void }) {
+  const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  // Au doigt, le clavier ne s'ouvre que si l'on touche le champ : la liste reste visible.
+  useEffect(() => { if (matchMedia("(hover: hover) and (pointer: fine)").matches) input.current?.focus(); }, []);
+  const key = (t: string) => plain(t).replace(/[^a-z0-9]/g, "");
+  const list = brands.filter((b) => key(b.name).includes(key(text)));
+  return (
+    <Sheet title="Marque" tall onClose={onClose}>
+      <form class="narrow" onSubmit={(e) => { e.preventDefault(); if (key(text) && list.length === 1) onPick(list[0].name); else input.current?.blur(); }}>
+        <input ref={input} type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck={false} class="search" placeholder="Tapez le nom d'une marque" aria-label="Chercher une marque" value={text} onInput={(e) => { setText(e.currentTarget.value); e.currentTarget.closest(".sheet-in")?.scrollTo(0, 0); }} />
+      </form>
+      <ul class="choices">
+        {all !== undefined && !key(text) && <li><button type="button" aria-pressed={!value} onClick={() => onPick("")}>Toutes les marques<span>{all}</span></button></li>}
+        {list.map((b) => <li key={b.name}><button type="button" aria-pressed={value === undefined ? undefined : value === b.name} onClick={() => onPick(b.name)}>{b.name}<span>{b.count}</span></button></li>)}
+      </ul>
+      {!list.length && <p class="empty" role="status">Aucune marque trouvée.</p>}
+    </Sheet>
+  );
+}
+
+// Un vrai lien vers la liste complète : il marche aussi avant que la page soit prête.
+function BrandLink({ shop }: { shop: Shop }) {
+  const [open, setOpen] = useState(false);
+  if (!shop.brands.length) return null;
+  return (
+    <>
+      <a href="/marques" class="picker" aria-haspopup="dialog" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); setOpen(true); }}>Marque<Icon name="down" /></a>
+      {open && <BrandSheet brands={shop.brands} onClose={() => setOpen(false)} onPick={(name) => { setOpen(false); go(`/marque/${slugify(name)}`); }} />}
+    </>
+  );
+}
+
 function BrandFilter({ items, value, onChange }: { items: CatalogueProduct[]; value: string; onChange: (b: string) => void }) {
   const [open, setOpen] = useState(false);
   const counts = new Map<string, number>();
   for (const p of items) if (p.brand) counts.set(p.brand, (counts.get(p.brand) ?? 0) + 1);
   if (counts.size < 2 && !value) return null;
-  const list = [...counts].sort((a, b) => byName(a[0], b[0]));
-  const pick = (b: string) => { onChange(b); setOpen(false); };
+  const brands = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => byName(a.name, b.name));
   return (
     <>
       <button type="button" class="select" aria-pressed={!!value} onClick={() => setOpen(true)}>{value || "Toutes les marques"}<Icon name="down" /></button>
-      {open && (
-        <Sheet title="Marque" onClose={() => setOpen(false)}>
-          <ul class="choices">
-            <li><button type="button" aria-pressed={!value} onClick={() => pick("")}>Toutes les marques<span>{items.length}</span></button></li>
-            {list.map(([b, n]) => <li key={b}><button type="button" aria-pressed={value === b} onClick={() => pick(b)}>{b}<span>{n}</span></button></li>)}
-          </ul>
-        </Sheet>
-      )}
+      {open && <BrandSheet brands={brands} value={value} all={items.length} onClose={() => setOpen(false)} onPick={(b) => { onChange(b); setOpen(false); }} />}
     </>
   );
 }

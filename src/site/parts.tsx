@@ -47,7 +47,7 @@ export function Stepper({ qty, onChange, label, min = 0 }: { qty: number; onChan
 }
 
 // Panneau qui monte du bas de l'écran.
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+export function Sheet({ title, tall, onClose, children }: { title: string; tall?: boolean; onClose: () => void; children: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
@@ -56,7 +56,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     return () => { document.documentElement.classList.remove("locked"); d.close(); };
   }, []);
   return (
-    <dialog ref={ref} class="sheet" aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <dialog ref={ref} class={`sheet${tall ? " tall" : ""}`} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div class="sheet-in">
         <header><h2>{title}</h2><button type="button" class="round" aria-label="Fermer" onClick={onClose}><Icon name="close" /></button></header>
         {children}
