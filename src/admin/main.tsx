@@ -6,6 +6,7 @@ import "./admin.css";
 import { api } from "../lib/shared";
 import { Banners } from "./banners";
 import { Brands } from "./brands";
+import { Categories } from "./categories";
 import { db, message } from "./db";
 import { OrderDetail, Orders } from "./orders";
 import { forgetProducts, ProductForm, Products } from "./products";
@@ -76,7 +77,13 @@ function Access({ token }: { token: string }) {
   );
 }
 
-function Settings({ email }: { email: string }) {
+const MENU = [
+  ["categories", "Catégories", "Ajouter, renommer, ranger", "folders"],
+  ["marques", "Marques", "Ajouter, renommer", "tag"],
+  ["bannieres", "Bannières", "Images en haut de l'accueil", "gallery"],
+] as const;
+
+function Settings() {
   const [state, setState] = useState<PushState>("loading");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,37 +94,45 @@ function Settings({ email }: { email: string }) {
     addEventListener("install-ready", ready);
     return () => removeEventListener("install-ready", ready);
   }, []);
-  const run = (job: () => Promise<string>) => async () => {
+  const enable = async () => {
     setBusy(true); setInfo("");
-    try { setInfo(await job()); } catch { setInfo("Un problème est survenu. Réessayez."); }
+    try {
+      const s = await enablePush();
+      setState(s);
+      if (s !== "on") setInfo("Autorisez les notifications pour les recevoir.");
+      else setInfo((await testPush().catch(() => 0)) ? "Notifications activées. Un essai vient d'être envoyé." : "Notifications activées.");
+    } catch { setInfo("Un problème est survenu. Réessayez."); }
     setBusy(false);
   };
-  const test = async () => ((await testPush()) ? "Notification d'essai envoyée." : "Aucune notification n'est partie. Désactivez puis réactivez.");
+  const leave = async () => {
+    if (!confirm(state === "on" ? "Se déconnecter ? Ce téléphone ne recevra plus de notifications." : "Se déconnecter ?")) return;
+    await disablePush().catch(() => {});
+    badge(0);
+    await db.auth.signOut({ scope: "local" });
+  };
   return (
     <>
       <Bar title="Réglages" />
       <main class="settings">
-        <section><h2>Notifications</h2>
-          <p class="hint">Une notification à chaque commande envoyée depuis le site. À activer sur chaque téléphone.</p>
+        {/* Une fois actives sur ce téléphone, les notifications n'ont plus rien à montrer. */}
+        {state !== "on" && state !== "loading" && <section class="notice"><h2>Notifications</h2>
+          <p>Recevez une notification à chaque commande.</p>
           {state === "install" ? (
-            <div class="notice"><strong>Sur iPhone, ajoutez d'abord l'app à l'écran d'accueil :</strong>
+            <div><strong>Sur iPhone, ajoutez d'abord l'app à l'écran d'accueil :</strong>
               <ol><li>ouvrez cette page dans Safari ;</li><li>touchez Partager, puis « Sur l'écran d'accueil » ;</li><li>ouvrez l'app Laradent, connectez-vous et revenez ici.</li></ol></div>
-          ) : state === "unsupported" ? <p class="notice">Ce navigateur ne reçoit pas de notifications. Sur Android, utilisez Chrome.</p>
-            : state === "denied" ? <p class="notice">Les notifications sont bloquées. Autorisez-les pour Laradent dans les réglages du téléphone, puis rouvrez l'app.</p>
-            : state === "on" ? <><p class="ok"><Icon name="check" />Activées sur cet appareil</p>
-                <button type="button" class="button ghost full" disabled={busy} onClick={run(test)}>Envoyer un essai</button>
-                <button type="button" class="link" disabled={busy} onClick={run(async () => { await disablePush(); setState("off"); return "Désactivées sur cet appareil."; })}>Désactiver ici</button></>
-            : state === "off" ? <button type="button" class="button full" disabled={busy} onClick={run(async () => { const s = await enablePush(); setState(s); return s === "on" ? test() : "Autorisez les notifications pour les recevoir."; })}>{busy ? "Activation…" : "Activer les notifications"}</button>
-            : <Loading />}
-          {info && <p role="status">{info}</p>}
-        </section>
-        {!installed() && !isIos() && canInstall && <section><h2>App</h2><button type="button" class="button ghost full" onClick={async () => { await installPrompt?.prompt(); installPrompt = null; setCanInstall(false); }}>Installer l'app sur cet appareil</button></section>}
-        <section><h2>Catalogue</h2><button type="button" class="button ghost full" onClick={() => open("bannieres")}>Gérer les bannières</button><button type="button" class="button ghost full" onClick={() => open("marques")}>Gérer les marques</button></section>
-        <section><h2>Compte</h2><p>{email}</p>
-          <a class="link" href="/" target="_blank" rel="noopener">Voir le site</a>
-          <button type="button" class="button ghost full" onClick={async () => { await disablePush().catch(() => {}); badge(0); await db.auth.signOut({ scope: "local" }); }}>Se déconnecter</button>
-          <p class="hint">La déconnexion arrête les notifications sur cet appareil.</p>
-        </section>
+          ) : state === "unsupported" ? <p>Ce navigateur ne reçoit pas de notifications. Sur Android, utilisez Chrome.</p>
+            : state === "denied" ? <p>Elles sont bloquées. Autorisez-les pour Laradent dans les réglages du téléphone, puis rouvrez l'app.</p>
+            : <button type="button" class="button full" disabled={busy} onClick={enable}>{busy ? "Activation…" : "Activer les notifications"}</button>}
+        </section>}
+        {info && <p class={state === "on" ? "ok" : ""} role="status">{info}</p>}
+        <ul class="menu">{MENU.map(([to, name, text, icon]) => (
+          <li key={to}><button type="button" onClick={() => open(to)}><i><Icon name={icon} /></i><span><strong>{name}</strong><small>{text}</small></span><Icon name="next" /></button></li>
+        ))}</ul>
+        <ul class="menu">
+          <li><a href="/" target="_blank" rel="noopener"><i><Icon name="globe" /></i><span><strong>Voir le site</strong></span><Icon name="next" /></a></li>
+          {!installed() && !isIos() && canInstall && <li><button type="button" onClick={async () => { await installPrompt?.prompt(); installPrompt = null; setCanInstall(false); }}><i><Icon name="install" /></i><span><strong>Installer l'app sur cet appareil</strong></span></button></li>}
+          <li><button type="button" onClick={leave}><i><Icon name="leave" /></i><span><strong>Se déconnecter</strong></span></button></li>
+        </ul>
       </main>
     </>
   );
@@ -151,10 +166,11 @@ function App() {
   const id = Number(arg);
   const page = section === "produits" ? (arg === "nouveau" ? <ProductForm key="new" id={null} /> : id ? <ProductForm key={id} id={id} /> : <Products />)
     : section === "bannieres" ? <Banners />
+    : section === "categories" ? <Categories key={id || "all"} id={id || null} />
     : section === "marques" ? <Brands />
-    : section === "reglages" ? <Settings email={session.user.email ?? ""} />
+    : section === "reglages" ? <Settings />
     : id ? <OrderDetail id={id} onCount={setCount} /> : <Orders onCount={setCount} />;
-  const tab = section === "marques" || section === "bannieres" ? "produits" : section === "produits" || section === "reglages" ? section : "commandes";
+  const tab = section === "produits" ? "produits" : ["reglages", "categories", "marques", "bannieres"].includes(section) ? "reglages" : "commandes";
   const TABS = [["commandes", "Commandes", "orders"], ["produits", "Produits", "products"], ["reglages", "Réglages", "settings"]] as const;
   return <>{page}<nav class="bottom">{TABS.map(([k, name, icon]) => (
     <button type="button" key={k} aria-current={tab === k ? "page" : undefined} onClick={() => open(k)}><span><Icon name={icon} />{k === "commandes" && count > 0 && <b>{count > 99 ? "99+" : count}</b>}</span>{name}</button>

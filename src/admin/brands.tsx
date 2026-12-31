@@ -68,7 +68,7 @@ export function Brands() {
 
   return (
     <>
-      <Bar title="Marques" back="produits" />
+      <Bar title="Marques" back="reglages" />
       <main>
         {loadError ? <Failed text={loadError} retry={() => load(true)} /> : !list ? <Loading /> : (
           <>

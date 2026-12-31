@@ -18,12 +18,14 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 var(--pad) 24px; }
 .search-link .icon { color: var(--blue); }
 .search { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 17px; background: #fff; -webkit-appearance: none; appearance: none; }
 
-.banners { margin: 0 0 20px; }
-.banners ul { position: relative; display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: var(--r); }
+/* Pleine largeur. Sur ordinateur, l'image garde son format entier au milieu d'une bande. */
+.banners { margin-bottom: 14px; }
+.banners ul { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; background: var(--shot); }
 .banners ul::-webkit-scrollbar { display: none; }
-.banners li { flex: 0 0 100%; aspect-ratio: 2; scroll-snap-align: start; border-radius: var(--r); background: var(--shot); }
-.banners a:focus-visible img { outline: 3px solid var(--blue); outline-offset: -3px; }
-.banners img { width: 100%; height: auto; aspect-ratio: 2; object-fit: cover; border-radius: var(--r); background: var(--shot); }
+.banners li { flex: 0 0 100%; height: min(50vw, 400px); scroll-snap-align: start; scroll-snap-stop: always; }
+.banners a { display: block; height: 100%; }
+.banners a:focus-visible { outline-offset: -4px; }
+.banners img { height: 100%; width: 100%; max-width: 800px; margin: 0 auto; object-fit: cover; }
 .dots { display: flex; justify-content: center; }
 .dots button { width: 30px; height: 32px; display: grid; place-items: center; }
 .dots button::before { content: ""; width: 8px; height: 8px; border-radius: 9px; background: #b9c5ce; transition: width .2s; }
@@ -150,9 +152,6 @@ main:focus { outline: none; }
 .tick .icon { width: 34px; height: 34px; }
 
 @media (min-width: 640px) {
-  .banners li { flex-basis: calc(50% - 6px); }
-  .banners li:only-child { margin: 0 auto; flex-basis: min(100%, 720px); }
-  .banners:not(:has(li:nth-child(3))) .dots { display: none; }
   :root { --pad: 24px; }
   .tiles, .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 18px; }
   .product { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; padding-top: 12px; }

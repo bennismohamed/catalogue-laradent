@@ -49,7 +49,7 @@ function Banners({ shop }: { shop: Shop }) {
     addEventListener("load", go);
     return () => removeEventListener("load", go);
   }, []);
-  const step = () => { const li = track.current?.children[1] as HTMLElement | undefined; return li ? li.offsetLeft - (track.current!.children[0] as HTMLElement).offsetLeft : 1; };
+  const step = () => track.current?.clientWidth || 1;
   const show = (i: number) => track.current?.scrollTo({ left: i * step(), behavior: "smooth" });
   useEffect(() => {
     const t = track.current;
@@ -85,10 +85,10 @@ export function Home({ shop }: { shop: Shop }) {
   return (
     <>
       <Header />
+      <Banners shop={shop} />
       <main>
         <h1 class="sr">Catalogue Laradent, produits médico-dentaires</h1>
         <a href="/recherche" class="search-link"><Icon name="search" />Chercher parmi {shop.products.length} produits</a>
-        <Banners shop={shop} />
         <ul class="tiles">
           {tiles.map(({ c, p, count }, i) => (
             <li key={c.id}><a href={`/categorie/${c.slug}`} class="tile">

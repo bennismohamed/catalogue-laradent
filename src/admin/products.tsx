@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { photo, plain, plural, slugify } from "../lib/shared";
 import { loadBrands } from "./brands";
+import { CategoryPicker, forgetCategories, loadCategories, pathOf } from "./categories";
 import { db, message, publish, type AdminCategory, type Product } from "./db";
 import { uploadPhoto } from "./image";
+import { Choices, withTyped, type Choice } from "./options";
 import { Bar, Failed, Icon, Loading, open, setGuard } from "./ui";
 
 const FIELDS = "id,slug,name,brand,description,options,images,category_ids,active";
 let cache: Product[] | null = null;
-let categories: AdminCategory[] | null = null;
 let view = { query: "", filter: "all", y: 0 };
-export const forgetProducts = () => { cache = null; categories = null; view = { query: "", filter: "all", y: 0 }; };
+export const forgetProducts = () => { cache = null; forgetCategories(); view = { query: "", filter: "all", y: 0 }; };
 
 export const products = async () => cache ?? (await loadAll());
 export async function loadAll(): Promise<Product[]> {
@@ -50,9 +51,10 @@ export function Products() {
     <>
       <Bar title="Produits"><button type="button" class="button small" onClick={() => open("produits/nouveau")}><Icon name="plus" />Ajouter</button></Bar>
       <main>
-        <input type="search" class="find" placeholder="Nom ou marque" aria-label="Chercher un produit" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
-        <div class="manage"><button type="button" class="button ghost" onClick={() => open("bannieres")}>Bannières</button><button type="button" class="button ghost" onClick={() => open("marques")}>Marques</button></div>
-        <div class="chips">{FILTERS.map(([k, name, test]) => <button type="button" key={k} class="chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{name}{list && k !== "all" ? ` (${list.filter(test).length})` : ""}</button>)}</div>
+        <div class="find-row">
+          <input type="search" class="find" placeholder="Nom ou marque" aria-label="Chercher un produit" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+          <select class={filter === "all" ? "" : "on"} aria-label="Filtrer les produits" value={filter} onChange={(e) => setFilter(e.currentTarget.value)}>{FILTERS.map(([k, name, test]) => <option key={k} value={k}>{name}{list && k !== "all" ? ` (${list.filter(test).length})` : ""}</option>)}</select>
+        </div>
         {error ? <Failed text={error} retry={load} /> : !list ? <Loading /> : (
           <><p class="hint count">{plural(shown.length, "produit")}</p>
             <ul class="products">{shown.map((p) => (
@@ -67,15 +69,15 @@ export function Products() {
   );
 }
 
-type Draft = Omit<Product, "id" | "slug" | "options"> & { options: { name: string; values: string }[] };
+type Draft = Omit<Product, "id" | "slug" | "options"> & { options: Choice[] };
 // Un nom de marque n'a jamais d'espace au début.
 const NEW = " nouvelle";
 const blank: Draft = { name: "", brand: "", description: "", options: [], images: [], category_ids: [], active: true };
-const values = (s: string) => [...new Set(s.split(/[,;\n]/).map((v) => v.trim()).filter(Boolean))];
 
 export function ProductForm({ id }: { id: number | null }) {
   const [draft, setDraft] = useState<Draft | null>(id ? null : blank);
-  const [cats, setCats] = useState(categories);
+  const [cats, setCats] = useState<AdminCategory[] | null>(null);
+  const [picking, setPicking] = useState(false);
   const [brands, setBrands] = useState<string[]>([]);
   const [newBrand, setNewBrand] = useState(false);
   const [error, setError] = useState("");
@@ -88,12 +90,7 @@ export function ProductForm({ id }: { id: number | null }) {
   const load = async () => {
     setLoadError("");
     try {
-      if (!categories) {
-        const c = await db.from("categories").select("id,parent_id,name,slug").order("position");
-        if (c.error) throw c.error;
-        categories = c.data;
-      }
-      setCats(categories);
+      setCats(await loadCategories(true));
       setBrands(await loadBrands());
       if (id) {
         // Toujours relu : une autre personne a pu le modifier.
@@ -101,7 +98,7 @@ export function ProductForm({ id }: { id: number | null }) {
         if (error) throw error;
         if (!data) return setLoadError("Ce produit n'existe pas.");
         const { id: _, slug: s, options, ...rest } = data as Product;
-        const d: Draft = { ...rest, options: options.map((o) => ({ name: o.name, values: o.values.join(", ") })) };
+        const d: Draft = { ...rest, options: options.map((o) => ({ ...o, typed: "" })) };
         slug.current = s;
         start.current = JSON.stringify(d);
         setDraft(d);
@@ -135,11 +132,11 @@ export function ProductForm({ id }: { id: number | null }) {
     e.preventDefault();
     if (busy) return;
     const name = draft.name.trim();
-    const options = draft.options.map((o) => ({ name: o.name.trim(), values: values(o.values) })).filter((o) => o.name || o.values.length);
+    const options = draft.options.map(withTyped).filter((o) => o.name || o.values.length);
     if (!name) return setError("Donnez un nom au produit.");
     if (!draft.category_ids.length) return setError("Choisissez au moins une catégorie.");
-    if (options.some((o) => !o.name || !o.values.length)) return setError("Chaque option a besoin d'un nom et de choix, par exemple Taille : S, M, L.");
-    if (new Set(options.map((o) => o.name)).size !== options.length) return setError("Deux options ont le même nom.");
+    if (options.some((o) => !o.name || !o.values.length)) return setError("Dans « Tailles, teintes… », dites ce que le client choisit et ajoutez au moins une possibilité, ou retirez ce choix.");
+    if (new Set(options.map((o) => o.name)).size !== options.length) return setError("Le client ne peut pas choisir deux fois la même chose : retirez un des deux choix.");
     if (newBrand && !draft.brand.trim()) return setError("Écrivez le nom de la nouvelle marque, ou choisissez « Sans marque ».");
     setBusy("save"); setError("");
     // « bisco » et « BISCO » restent une seule marque.
@@ -157,7 +154,7 @@ export function ProductForm({ id }: { id: number | null }) {
         if (failure?.code !== "23505") break;
       }
     }
-    if (failure) { setBusy(""); return setError(message(failure)); }
+    if (failure) { setBusy(""); return setError(failure.code === "23503" ? "Une des catégories vient d'être supprimée. Rechargez la page." : message(failure)); }
     cache = null;
     const live = await publish();
     setBusy(""); setGuard(null);
@@ -165,18 +162,12 @@ export function ProductForm({ id }: { id: number | null }) {
     open("produits", true);
   };
 
-  const tree = (parent: number | null) => cats.filter((c) => c.parent_id === parent);
-  const toggle = (c: AdminCategory) => {
-    if (!draft.category_ids.includes(c.id)) return set({ category_ids: [...draft.category_ids, c.id] });
-    // Retirer une catégorie retire aussi ses sous-catégories.
-    const drop = new Set([c.id]);
-    for (let grew = true; grew;) { grew = false; for (const x of cats) if (x.parent_id && drop.has(x.parent_id) && !drop.has(x.id)) { drop.add(x.id); grew = true; } }
-    set({ category_ids: draft.category_ids.filter((x) => !drop.has(x)) });
+  // Choisir une sous-catégorie remplace sa catégorie : le produit y reste visible.
+  const pickCategory = (c: number | null) => {
+    if (!c) return;
+    const above = pathOf(cats, c).map((x) => x.id);
+    if (!draft.category_ids.some((x) => pathOf(cats, x).some((y) => y.id === c))) set({ category_ids: [...draft.category_ids.filter((x) => !above.includes(x)), c] });
   };
-  const has = (c: AdminCategory): boolean => draft.category_ids.includes(c.id) || tree(c.id).some(has);
-  const branch = (parent: number | null, depth: number): preact.ComponentChildren => (
-    <div class={`cats d${depth}`}>{tree(parent).map((c) => <div key={c.id}><label class="tick-row"><input type="checkbox" checked={has(c)} onChange={() => toggle(c)} />{c.name}</label>{has(c) && tree(c.id).length > 0 && branch(c.id, depth + 1)}</div>)}</div>
-  );
 
   return (
     <>
@@ -205,21 +196,16 @@ export function ProductForm({ id }: { id: number | null }) {
             {[...new Set(newBrand || !draft.brand ? brands : [...brands, draft.brand])].map((b) => <option key={b} value={b}>{b}</option>)}
           </select></label>
         {newBrand && <label class="field"><span>Nom de la nouvelle marque</span><input value={draft.brand} maxLength={80} autocomplete="off" onInput={(e) => set({ brand: e.currentTarget.value })} /></label>}
-        <fieldset><legend>Catégories</legend>{branch(null, 0)}</fieldset>
-        <label class="field"><span>Description</span><textarea rows={9} maxLength={20000} value={draft.description} onInput={(e) => set({ description: e.currentTarget.value })} />
-          <small>Une ligne qui commence par « - » devient une puce. Une ligne qui finit par « : » devient un titre.</small></label>
-        <fieldset><legend>Options à choisir</legend>
-          <p class="hint">Pour une taille, une teinte… Séparez les choix par des virgules.</p>
-          {draft.options.map((o, i) => {
-            const change = (c: Partial<typeof o>) => set({ options: draft.options.map((x, j) => (j === i ? { ...x, ...c } : x)) });
-            return <div class="option-row" key={i}>
-              <input aria-label="Nom de l'option" placeholder="Taille" maxLength={40} value={o.name} onInput={(e) => change({ name: e.currentTarget.value })} />
-              <button type="button" class="round" aria-label="Retirer cette option" onClick={() => set({ options: draft.options.filter((_, j) => j !== i) })}><Icon name="close" /></button>
-              <input class="wide" aria-label="Choix" placeholder="S, M, L" value={o.values} onInput={(e) => change({ values: e.currentTarget.value })} />
-            </div>;
-          })}
-          <button type="button" class="link" onClick={() => set({ options: [...draft.options, { name: "", values: "" }] })}>Ajouter une option</button>
+        <fieldset><legend>Catégories</legend>
+          {draft.category_ids.length > 0 && <ul class="picked">{draft.category_ids.map((c) => { const path = pathOf(cats, c); return (
+            <li key={c}><span><strong>{path.at(-1)?.name}</strong>{path.length > 1 && <small>{path.slice(0, -1).map((x) => x.name).join(" › ")}</small>}</span>
+              <button type="button" class="round" aria-label={`Retirer ${path.at(-1)?.name}`} onClick={() => set({ category_ids: draft.category_ids.filter((x) => x !== c) })}><Icon name="close" /></button></li>); })}</ul>}
+          <button type="button" class="button ghost pick" onClick={() => setPicking(true)}><Icon name="plus" />{draft.category_ids.length ? "Ajouter une autre catégorie" : "Choisir une catégorie"}</button>
+          {picking && <CategoryPicker all={cats} title="Choisir une catégorie" onClose={() => setPicking(false)} onPick={pickCategory} />}
         </fieldset>
+        <label class="field"><span>Description</span><textarea rows={4} maxLength={20000} value={draft.description} onInput={(e) => set({ description: e.currentTarget.value })} />
+          <small>Une ligne qui commence par « - » devient une puce. Une ligne qui finit par « : » devient un titre.</small></label>
+        <Choices value={draft.options} onChange={(options) => set({ options })} />
         <label class="tick-row switch"><input type="checkbox" checked={draft.active} onChange={(e) => set({ active: e.currentTarget.checked })} /><span>Visible sur le site<small>Décochez pour masquer le produit sans le supprimer.</small></span></label>
         {id && draft.active && slug.current && <a class="link" href={`/produit/${slug.current}`} target="_blank" rel="noopener">Voir sur le site</a>}
         <p class="hint">Vos changements se voient sur le site en une minute environ.</p>

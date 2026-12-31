@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { byName, photo, plain, plural } from "../lib/shared";
+import { CategoryPicker, loadCategories, pathOf } from "./categories";
 import { db, message, publish, type AdminCategory, type Product } from "./db";
 import { makeBanner, uploadBanner } from "./image";
 import { products } from "./products";
@@ -37,13 +38,12 @@ export function Banners() {
   const load = async () => {
     setLoadError("");
     try {
-      const [rows, cats, list] = await Promise.all([read(), db.from("categories").select("id,parent_id,name,slug").order("position"), products()]);
-      if (cats.error) throw cats.error;
-      setData({ rows, categories: cats.data, products: list });
+      const [rows, cats, list] = await Promise.all([read(), loadCategories(true), products()]);
+      setData({ rows, categories: cats, products: list });
     } catch (e) { setLoadError(message(e as Problem)); }
   };
   useEffect(() => { load(); }, []);
-  if (!data) return <><Bar title="Bannières" back="produits" /><main>{loadError ? <Failed text={loadError} retry={load} /> : <Loading />}</main></>;
+  if (!data) return <><Bar title="Bannières" back="reglages" /><main>{loadError ? <Failed text={loadError} retry={load} /> : <Loading />}</main></>;
 
   const rows = (r: Row[]) => setData((d) => ({ ...d!, rows: r }));
   // L'écran change tout de suite ; en cas d'échec on relit la base.
@@ -69,7 +69,7 @@ export function Banners() {
   const shown = data.rows.filter((r) => r.active).length;
   return (
     <>
-      <Bar title="Bannières" back="produits" />
+      <Bar title="Bannières" back="reglages" />
       <main class="banner-page">
         <p class="hint">Les images en haut de la page d'accueil. Format conseillé : 1600 × 800 pixels, deux fois plus large que haut.</p>
         <Pick text="Ajouter une bannière" onFile={(file) => { setInfo(""); setError(""); setEdit({ row: null, file }); }} />
@@ -102,6 +102,7 @@ function Editor({ row, file: first, data, onClose, onDone }: { row: Row | null; 
   const [kind, setKind] = useState(row?.link.split("/")[1] ?? "");
   const [slug, setSlug] = useState(row?.link.split("/")[2] ?? "");
   const [query, setQuery] = useState("");
+  const [picking, setPicking] = useState(false);
   const [active, setActive] = useState(row?.active ?? true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -143,8 +144,7 @@ function Editor({ row, file: first, data, onClose, onDone }: { row: Row | null; 
   const words = plain(query).split(/\s+/).filter(Boolean);
   const found = words.length ? data.products.filter((p) => p.active && words.every((w) => plain(`${p.name} ${p.brand}`).includes(w))).slice(0, 8) : [];
   const chosen = slug && targetName(data, `/produit/${slug}`);
-  const roots = data.categories.filter((c) => !c.parent_id);
-  const under = (id: number, depth = 1): [AdminCategory, number][] => data.categories.filter((c) => c.parent_id === id).flatMap((c) => [[c, depth] as [AdminCategory, number], ...under(c.id, depth + 1)]);
+  const category = data.categories.find((c) => c.slug === slug);
   return (
     <>
       <header class="top"><button type="button" class="round" aria-label="Retour" onClick={() => { if (!dirty || confirm("Quitter sans enregistrer la bannière ?")) onClose(); }}><Icon name="back" /></button><h1>{row ? "Modifier la bannière" : "Nouvelle bannière"}</h1></header>
@@ -157,9 +157,8 @@ function Editor({ row, file: first, data, onClose, onDone }: { row: Row | null; 
           <select value={kind} onChange={(e) => { setKind(e.currentTarget.value); setSlug(""); setQuery(""); }}>
             <option value="">Rien ne s'ouvre</option><option value="categorie">Ouvrir une catégorie</option><option value="produit">Ouvrir un produit</option>
           </select></label>
-        {kind === "categorie" && <label class="field"><span>Catégorie</span>
-          <select value={slug} onChange={(e) => setSlug(e.currentTarget.value)}><option value="">Choisir…</option>
-            {roots.flatMap((c) => [[c, 0] as [AdminCategory, number], ...under(c.id)]).map(([c, d]) => <option key={c.id} value={c.slug}>{"\u00a0\u00a0".repeat(d) + c.name}</option>)}</select></label>}
+        {kind === "categorie" && <div class="field"><span>Catégorie</span><button type="button" class="choose" onClick={() => setPicking(true)}><span>{category ? pathOf(data.categories, category.id).map((c) => c.name).join(" › ") : "Choisir une catégorie"}</span><Icon name="down" /></button>
+          {picking && <CategoryPicker all={data.categories} title="Choisir une catégorie" onClose={() => setPicking(false)} onPick={(c) => setSlug(data.categories.find((x) => x.id === c)?.slug ?? "")} />}</div>}
         {kind === "produit" && (chosen
           ? <div class="field"><span>Produit</span><div class="chosen"><strong>{chosen}</strong><button type="button" class="link" onClick={() => setSlug("")}>Changer</button></div></div>
           : <div><label class="field"><span>Produit</span><input type="search" placeholder="Nom ou marque" value={query} onInput={(e) => setQuery(e.currentTarget.value)} /></label>
