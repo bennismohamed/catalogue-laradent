@@ -59,7 +59,7 @@ const json = (body: string, status = 200) =>
   new Response(body, { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
 const PAGES: Record<string, [string, string]> = {
-  "/": ["Laradent, produits médico-dentaires au Maroc", "Catalogue Laradent : matériaux, instruments et consommables pour cabinets dentaires. Commandez en ligne ou sur WhatsApp."],
+  "/": ["Laradent, produits médico-dentaires au Maroc", "Catalogue Laradent : matériaux, instruments et consommables pour cabinets dentaires. Commandez en ligne."],
   "/commande": ["Ma commande | Laradent", "Votre liste de produits Laradent."],
   "/recherche": ["Recherche | Laradent", "Cherchez un produit dans le catalogue Laradent."],
   "/marques": ["Toutes les marques | Laradent", "Les marques du catalogue Laradent."],
@@ -73,7 +73,7 @@ function describe(path: string, shop: Shop): { title: string; text: string; prod
     const p = shop.bySlug.get(slug);
     if (!p) return null;
     const name = p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? `${p.name} ${p.brand}` : p.name;
-    return { title: `${name} | Laradent`, text: `${name} : commandez chez Laradent, en ligne ou sur WhatsApp.`, product: p };
+    return { title: `${name} | Laradent`, text: `${name} : commandez en ligne chez Laradent.`, product: p };
   }
   if (kind === "categorie") {
     const c = shop.categoryBySlug.get(slug);

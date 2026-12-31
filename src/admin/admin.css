@@ -127,3 +127,14 @@ select { -webkit-appearance: none; appearance: none; background: #fff url("data:
 .value-add { display: flex; gap: 8px; }
 .value-add input { flex: 1; min-width: 0; }
 .value-add .button { min-height: 50px; padding: 8px 16px; background: #fff; }
+.shelf .save { margin-top: 0; }
+.shelf-top { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shelf-top .link { min-height: 44px; }
+.ticks label { display: flex; align-items: center; gap: 13px; min-height: 72px; padding: 9px 0; border-bottom: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; }
+.ticks li { content-visibility: auto; contain-intrinsic-size: auto 83px; }
+.ticks input { width: 24px; height: 24px; flex: none; margin: 0; accent-color: var(--blue); }
+.ticks label > span:last-child { flex: 1; min-width: 0; }
+.ticks strong { display: block; font-weight: 600; line-height: 1.25; }
+.ticks small { display: block; font-size: 14px; color: var(--muted); }
+.ticks em { color: var(--red); font-style: normal; font-weight: 600; }
+.top h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

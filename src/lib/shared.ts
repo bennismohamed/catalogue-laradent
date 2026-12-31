@@ -15,6 +15,8 @@ export const plain = (s: string) =>
 export const byName = (a: string, b: string) => { const x = plain(a), y = plain(b); return x < y ? -1 : x > y ? 1 : 0; };
 export const slugify = (s: string) => plain(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
 
+// 1250 -> « 1 250 DH », 12.5 -> « 12,50 DH ». Même texte dans le Worker et le navigateur.
+export const dirhams = (n: number) => { const [a, b] = n.toFixed(2).split("."); return `${a.replace(/\B(?=(\d{3})+$)/g, "\u00a0")}${b === "00" ? "" : `,${b}`}\u00a0DH`; };
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
 export async function api<T>(body: Record<string, unknown>, token?: string): Promise<T> {
@@ -30,7 +32,7 @@ export async function api<T>(body: Record<string, unknown>, token?: string): Pro
     throw new Error("Pas de connexion internet. Réessayez.");
   }
   const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new Error(data.error ?? "Un problème est survenu. Réessayez.");
+  if (!res.ok) throw Object.assign(new Error(data.error ?? "Un problème est survenu. Réessayez."), { status: res.status });
   return data as T;
 }
 

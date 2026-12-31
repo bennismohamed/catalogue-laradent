@@ -6,6 +6,7 @@ import { Bar, Failed, Icon, Loading, open, setGuard } from "./ui";
 
 type Problem = { code?: string; message?: string } | null;
 let cache: AdminCategory[] | null = null;
+export const knownCategories = () => cache;
 export const forgetCategories = () => { cache = null; };
 export async function loadCategories(fresh = false): Promise<AdminCategory[]> {
   if (cache && !fresh) return cache;
@@ -20,7 +21,7 @@ export function pathOf(all: AdminCategory[], id: number | null): AdminCategory[]
   const c = all.find((x) => x.id === id);
   return c ? [...pathOf(all, c.parent_id), c] : [];
 }
-const under = (all: AdminCategory[], id: number): number[] => [id, ...kids(all, id).flatMap((c) => under(all, c.id))];
+export const under = (all: AdminCategory[], id: number): number[] => [id, ...kids(all, id).flatMap((c) => under(all, c.id))];
 const height = (all: AdminCategory[], id: number): number => 1 + Math.max(0, ...kids(all, id).map((c) => height(all, c.id)));
 
 // Choisir une catégorie : chercher par nom, ou ouvrir une catégorie puis sa sous-catégorie.
@@ -151,6 +152,7 @@ export function Categories({ id }: { id: number | null }) {
   const children = kids(all, id);
   const depth = pathOf(all, id).length;
   const n = me ? count(me.id) : 0;
+  const orphans = list.filter((p) => !p.category_ids.length).length;
   const mine = me ? new Set(under(all, me.id)) : new Set<number>();
   return (
     <>
@@ -163,6 +165,8 @@ export function Categories({ id }: { id: number | null }) {
           <div class="field"><span>Rangée dans</span><button type="button" class="choose" onClick={() => setPicking("parent")}><span>{parent ? pathOf(all, parent).map((c) => c.name).join(" › ") : "Aucune, c'est une catégorie principale"}</span><Icon name="down" /></button></div>
           {dirty && <button class="button full" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>}
         </form>}
+        {me && <ul class="menu"><li><button type="button" onClick={() => open(`categories/${me.id}/produits`)}><i><Icon name="products" /></i><span><strong>{n ? `Voir les ${n > 1 ? `${n} produits` : "produits"}` : "Ajouter des produits"}</strong><small>Ajouter, retirer, déplacer</small></span><Icon name="next" /></button></li></ul>}
+        {!me && orphans > 0 && <ul class="menu"><li><button type="button" onClick={() => open("categories/0/produits")}><i><Icon name="products" /></i><span><strong>Sans catégorie</strong><small>{plural(orphans, "produit")} à ranger</small></span><Icon name="next" /></button></li></ul>}
         {depth < 3 && <section>
           {me && <h2>Sous-catégories</h2>}
           <form class="add-brand" onSubmit={add}>

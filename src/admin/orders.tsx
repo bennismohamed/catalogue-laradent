@@ -62,7 +62,7 @@ export function Orders({ onCount }: { onCount: (n: number) => void }) {
         </div>
         {error ? <Failed text={error} retry={() => load()} /> : !list ? <Loading /> : !list.length ? (
           <div class="empty"><p>{tab === "new" ? "Aucune nouvelle commande." : "Aucune commande traitée."}</p>
-            {tab === "new" && <p class="hint">Les commandes envoyées depuis le site arrivent ici. Celles envoyées par WhatsApp restent dans WhatsApp.</p>}</div>
+            {tab === "new" && <p class="hint">Les commandes envoyées depuis le site arrivent ici.</p>}</div>
         ) : (
           <ul class="orders">{list.map((o) => (
             <li key={o.id}><button type="button" onClick={() => open(`commandes/${o.id}`)}>

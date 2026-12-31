@@ -10,6 +10,7 @@ import { Categories } from "./categories";
 import { db, message } from "./db";
 import { OrderDetail, Orders } from "./orders";
 import { forgetProducts, ProductForm, Products } from "./products";
+import { Shelf } from "./shelf";
 import { badge, disablePush, enablePush, installed, isIos, pushState, register, testPush, type PushState } from "./push";
 import { Bar, Failed, Icon, Loading, open, useRoute } from "./ui";
 
@@ -78,7 +79,7 @@ function Access({ token }: { token: string }) {
 }
 
 const MENU = [
-  ["categories", "Catégories", "Ajouter, renommer, ranger", "folders"],
+  ["categories", "Catégories", "Ajouter, renommer, ranger les produits", "folders"],
   ["marques", "Marques", "Ajouter, renommer", "tag"],
   ["bannieres", "Bannières", "Images en haut de l'accueil", "gallery"],
 ] as const;
@@ -155,7 +156,7 @@ function App() {
   const check = () => { setAllowed(undefined); db.rpc("est_admin").then(({ data, error }) => setAllowed(error ? message(error) : data === true)); };
   useEffect(() => { forgetProducts(); if (user) check(); }, [user]);
 
-  const [section, arg = ""] = route.split("/");
+  const [section, arg = "", sub] = route.split("/");
   if (section === "acces") return <Access key={arg} token={arg} />;
   if (session === undefined) return <Loading />;
   if (!session) return <Login />;
@@ -166,6 +167,7 @@ function App() {
   const id = Number(arg);
   const page = section === "produits" ? (arg === "nouveau" ? <ProductForm key="new" id={null} /> : id ? <ProductForm key={id} id={id} /> : <Products />)
     : section === "bannieres" ? <Banners />
+    : section === "categories" && sub ? <Shelf key={route} id={id || 0} adding={sub === "ajouter" && id > 0} />
     : section === "categories" ? <Categories key={id || "all"} id={id || null} />
     : section === "marques" ? <Brands />
     : section === "reglages" ? <Settings />

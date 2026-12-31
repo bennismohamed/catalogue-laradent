@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { CatalogueProduct } from "../lib/types";
-import { photo } from "../lib/shared";
+import { dirhams, photo } from "../lib/shared";
 import { add, lineKey, MAX, quantity, setQty, useCart } from "./cart";
 
 const PATHS = {
@@ -112,6 +112,7 @@ export function Card({ p, eager }: { p: CatalogueProduct; eager?: boolean }) {
         <span class="shot"><Photo p={p} eager={eager} /></span>
         <span class="card-brand">{p.brand}</span>
         <span class="card-name">{p.name}</span>
+        {p.price && <span class="price">{dirhams(p.price)}</span>}
       </a>
       <div class="card-add">
         {p.options.length > 0 ? (

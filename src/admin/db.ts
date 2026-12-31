@@ -10,7 +10,7 @@ export type Order = {
 };
 export type Product = {
   id: number; slug: string; name: string; brand: string; description: string;
-  options: Option[]; images: string[]; category_ids: number[]; active: boolean;
+  options: Option[]; images: string[]; category_ids: number[]; active: boolean; price: number | null;
 };
 export type AdminCategory = Omit<Category, "parent"> & { parent_id: number | null };
 

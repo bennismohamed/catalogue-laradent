@@ -138,7 +138,7 @@ async function order(req: Request, body: Record<string, unknown>) {
   });
   if (saved.error) throw saved.error;
   const number = saved.data as number | null;
-  if (!number) return fail(429, "Trop de commandes envoyées. Utilisez WhatsApp ou réessayez dans une heure.");
+  if (!number) return fail(429, "Trop de commandes envoyées. Réessayez dans une heure, ou appelez Laradent.");
 
   const total = lines.reduce((n, l) => n + l.qty, 0);
   const notify = teamDevices().then((devices) =>

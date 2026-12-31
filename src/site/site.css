@@ -71,6 +71,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 var(--pad) 24px; }
 .card > a { display: block; }
 .card-brand { display: block; margin-top: 9px; min-height: 19px; font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-name { font-weight: 600; line-height: 1.28; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.price { display: block; margin-top: 5px; font-weight: 700; color: var(--blue-dark); }
+.info .price { margin: -8px 0 0; font-size: 21px; }
 .card-add { margin-top: auto; padding-top: 10px; display: flex; }
 .plus { flex: 1; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; background: var(--blue-soft); color: var(--blue-dark); font-weight: 650; }
 .plus:active, .plus.has { background: var(--blue); color: #fff; }
@@ -143,7 +145,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 var(--pad) 24px; }
 .lines .stepper { grid-column: 2 / 4; max-width: 170px; background: var(--shot); color: var(--ink); }
 .lines .stepper button:active { background: var(--line); }
 .order form { display: grid; gap: 14px; margin-top: 28px; }
-.or { text-align: center; color: var(--muted); margin: -4px 0; }
+.failed { display: grid; gap: 6px; border-left: 4px solid var(--red); }
 .again { grid-column: 2 / 4; min-width: 0; }
 .again .options:last-child { margin: 0; }
 main:focus { outline: none; }

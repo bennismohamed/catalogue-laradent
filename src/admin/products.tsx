@@ -7,11 +7,13 @@ import { uploadPhoto } from "./image";
 import { Choices, withTyped, type Choice } from "./options";
 import { Bar, Failed, Icon, Loading, open, setGuard } from "./ui";
 
-const FIELDS = "id,slug,name,brand,description,options,images,category_ids,active";
+const FIELDS = "id,slug,name,brand,description,options,images,category_ids,active,price";
 let cache: Product[] | null = null;
 let view = { query: "", filter: "all", y: 0 };
 export const forgetProducts = () => { cache = null; forgetCategories(); view = { query: "", filter: "all", y: 0 }; };
 
+// Déjà lus : affichés tout de suite, puis relus.
+export const knownProducts = () => cache;
 export const products = async () => cache ?? (await loadAll());
 export async function loadAll(): Promise<Product[]> {
   const all: Product[] = [];
@@ -29,6 +31,8 @@ const FILTERS: [string, string, (p: Product) => boolean][] = [
   ["hidden", "Masqués", (p) => !p.active],
   ["text", "Sans description", (p) => !p.description.trim()],
   ["photo", "Sans photo", (p) => !p.images.length],
+  ["category", "Sans catégorie", (p) => !p.category_ids.length],
+  ["price", "Avec un prix", (p) => p.price !== null],
 ];
 
 export function Products() {
@@ -69,10 +73,16 @@ export function Products() {
   );
 }
 
-type Draft = Omit<Product, "id" | "slug" | "options"> & { options: Choice[] };
+type Draft = Omit<Product, "id" | "slug" | "options" | "price"> & { options: Choice[]; price: string };
+// « 1 250,50 » -> 1250.5. Vide -> pas de prix. Illisible -> undefined.
+const readPrice = (text: string): number | null | undefined => {
+  const t = text.replace(/\s|dhs?|mad/gi, "").replace(",", ".");
+  if (!t) return null;
+  return /^\d{1,7}(\.\d{1,2})?$/.test(t) && Number(t) > 0 ? Number(t) : undefined;
+};
 // Un nom de marque n'a jamais d'espace au début.
 const NEW = " nouvelle";
-const blank: Draft = { name: "", brand: "", description: "", options: [], images: [], category_ids: [], active: true };
+const blank: Draft = { name: "", brand: "", description: "", options: [], images: [], category_ids: [], active: true, price: "" };
 
 export function ProductForm({ id }: { id: number | null }) {
   const [draft, setDraft] = useState<Draft | null>(id ? null : blank);
@@ -97,8 +107,8 @@ export function ProductForm({ id }: { id: number | null }) {
         const { data, error } = await db.from("products").select(FIELDS).eq("id", id).maybeSingle();
         if (error) throw error;
         if (!data) return setLoadError("Ce produit n'existe pas.");
-        const { id: _, slug: s, options, ...rest } = data as Product;
-        const d: Draft = { ...rest, options: options.map((o) => ({ ...o, typed: "" })) };
+        const { id: _, slug: s, options, price, ...rest } = data as Product;
+        const d: Draft = { ...rest, price: price === null ? "" : String(price).replace(".", ","), options: options.map((o) => ({ ...o, typed: "" })) };
         slug.current = s;
         start.current = JSON.stringify(d);
         setDraft(d);
@@ -135,13 +145,15 @@ export function ProductForm({ id }: { id: number | null }) {
     const options = draft.options.map(withTyped).filter((o) => o.name || o.values.length);
     if (!name) return setError("Donnez un nom au produit.");
     if (!draft.category_ids.length) return setError("Choisissez au moins une catégorie.");
+    const price = readPrice(draft.price);
+    if (price === undefined) return setError("Écrivez le prix en chiffres, par exemple 250 ou 250,50. Laissez vide pour ne pas l'afficher.");
     if (options.some((o) => !o.name || !o.values.length)) return setError("Dans « Tailles, teintes… », dites ce que le client choisit et ajoutez au moins une possibilité, ou retirez ce choix.");
     if (new Set(options.map((o) => o.name)).size !== options.length) return setError("Le client ne peut pas choisir deux fois la même chose : retirez un des deux choix.");
     if (newBrand && !draft.brand.trim()) return setError("Écrivez le nom de la nouvelle marque, ou choisissez « Sans marque ».");
     setBusy("save"); setError("");
     // « bisco » et « BISCO » restent une seule marque.
     const typed = draft.brand.trim();
-    const row = { name, brand: brands.find((b) => plain(b) === plain(typed)) ?? typed, description: draft.description.trim(), options, images: draft.images, category_ids: draft.category_ids, active: draft.active };
+    const row = { name, brand: brands.find((b) => plain(b) === plain(typed)) ?? typed, description: draft.description.trim(), options, images: draft.images, category_ids: draft.category_ids, active: draft.active, price };
     let failure: { code?: string; message?: string } | null = null;
     if (id) {
       const r = await db.from("products").update(row).eq("id", id).select("id");
@@ -203,6 +215,8 @@ export function ProductForm({ id }: { id: number | null }) {
           <button type="button" class="button ghost pick" onClick={() => setPicking(true)}><Icon name="plus" />{draft.category_ids.length ? "Ajouter une autre catégorie" : "Choisir une catégorie"}</button>
           {picking && <CategoryPicker all={cats} title="Choisir une catégorie" onClose={() => setPicking(false)} onPick={pickCategory} />}
         </fieldset>
+        <label class="field"><span>Prix en DH <small>(facultatif)</small></span><input value={draft.price} inputMode="decimal" autocomplete="off" maxLength={14} placeholder="Aucun prix" onInput={(e) => set({ price: e.currentTarget.value })} />
+          <small>Vide : aucun prix sur le site. Rempli : le prix s'affiche sur ce produit.</small></label>
         <label class="field"><span>Description</span><textarea rows={4} maxLength={20000} value={draft.description} onInput={(e) => set({ description: e.currentTarget.value })} />
           <small>Une ligne qui commence par « - » devient une puce. Une ligne qui finit par « : » devient un titre.</small></label>
         <Choices value={draft.options} onChange={(options) => set({ options })} />

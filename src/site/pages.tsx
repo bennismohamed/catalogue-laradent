@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Banner, CatalogueProduct } from "../lib/types";
-import { byName, photo, plain, plural, slugify, WHATSAPP, WHATSAPP_LABEL, whatsapp } from "../lib/shared";
+import { byName, dirhams, photo, plain, plural, slugify, WHATSAPP, WHATSAPP_LABEL, whatsapp } from "../lib/shared";
 import { add, useCart } from "./cart";
 import { description, loadDescriptions, type Shop } from "./data";
 import { back, go, moved } from "./router";
@@ -334,6 +334,7 @@ function Product({ shop, p }: { shop: Shop; p: CatalogueProduct }) {
         <div class="info">
           {p.brand && <a class="brand-link" href={`/marque/${slugify(p.brand)}`}>{p.brand}</a>}
           <h1>{p.name}</h1>
+          {p.price && <p class="price">{dirhams(p.price)}</p>}
           <div ref={picker}><OptionPicker p={p} value={options} onChange={setOptions} missing={missing} /></div>
           <label class="field"><span>Précision <small>(référence, taille, teinte…)</small></span>
             <input value={note} maxLength={120} onInput={(e) => setNote(e.currentTarget.value)} placeholder="Facultatif" /></label>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { api, lineText, plural, validPhone, WHATSAPP, whatsapp } from "../lib/shared";
+import { api, dirhams, lineText, plural, validPhone, WHATSAPP, WHATSAPP_LABEL, whatsapp } from "../lib/shared";
 import { clear, lineKey, setNote, setOptions, setQty, useCart } from "./cart";
 import type { Shop } from "./data";
 import { Header } from "./pages";
@@ -28,7 +28,7 @@ export function OrderPage({ shop }: { shop: Shop }) {
   const cart = useCart();
   const [who, setWho] = useState(saved);
   const [note, setOrderNote] = useState(savedNote);
-  const [state, setState] = useState<"" | "sending" | "whatsapp">("");
+  const [state, setState] = useState<"" | "sending" | "failed">("");
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ number: number; text: string } | null>(null);
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(who)); } catch { /* navigation privée */ } }, [who]);
@@ -42,8 +42,6 @@ export function OrderPage({ shop }: { shop: Shop }) {
   const gone = cart.length - rows.length;
   const total = rows.reduce((n, r) => n + r.l.qty, 0);
   const list = rows.map(({ l, p }) => lineText({ name: p.name, brand: p.brand, qty: l.qty, note: l.note.trim(), option: p.options.filter((o) => l.options[o.name]).map((o) => `${o.name} : ${l.options[o.name]}`).join(" · ") })).join("\n");
-  const signature = [who.name.trim(), who.clinic.trim(), who.city.trim()].filter(Boolean).join(", ");
-  const message = `Bonjour Laradent, voici ma commande :\n\n${list}${note.trim() ? `\n\nRemarque : ${note.trim()}` : ""}${signature ? `\n\n${signature}` : ""}`;
 
   const refuse = (text: string, target: string) => {
     setError(text);
@@ -69,8 +67,12 @@ export function OrderPage({ shop }: { shop: Shop }) {
       clear();
       setOrderNote("");
       scrollTo(0, 0);
-    } catch (err) { setError((err as Error).message); }
-    setState("");
+      setState("");
+    } catch (err) {
+      const { status, message } = err as Error & { status?: number };
+      setError(status === 429 ? `Trop de commandes envoyées. Réessayez dans une heure, ou appelez le ${WHATSAPP_LABEL}.` : message);
+      setState("failed");
+    }
   };
 
   if (done) {
@@ -103,6 +105,7 @@ export function OrderPage({ shop }: { shop: Shop }) {
               <div class="line-text">
                 <a href={`/produit/${p.slug}`}>{p.name}</a>
                 <small>{[p.brand, ...Object.entries(l.options).map((o) => o.join(" : "))].filter(Boolean).join(" · ")}</small>
+                {p.price && <span class="price">{dirhams(p.price)}</span>}
               </div>
               <button type="button" class="round small" aria-label={`Retirer ${p.name}`} onClick={() => setQty(key, 0)}><Icon name="close" /></button>
               {stale({ l, p, key }) && <div class="again"><OptionPicker p={p} missing value={l.options} onChange={(v) => setOptions(key, v)} /></div>}
@@ -117,12 +120,10 @@ export function OrderPage({ shop }: { shop: Shop }) {
           <label class="field"><span>Téléphone (WhatsApp)</span><input name="phone" type="tel" autocomplete="tel" maxLength={30} placeholder="06 12 34 56 78" {...field("phone")} /></label>
           <label class="field"><span>Cabinet <small>(facultatif)</small></span><input name="organization" autocomplete="organization" maxLength={120} {...field("clinic")} /></label>
           <label class="field"><span>Ville <small>(facultatif)</small></span><input name="city" autocomplete="address-level2" maxLength={80} {...field("city")} /></label>
+          {Object.values(who).some((v) => v) && <p class="hint">Gardées sur cet appareil pour votre prochaine commande. <button type="button" class="link" onClick={() => { try { localStorage.removeItem(KEY); } catch { /* navigation privée */ } forget(); setWho(empty); }}>Effacer</button></p>}
           <label class="field"><span>Remarque <small>(facultatif)</small></span><textarea rows={3} maxLength={1000} value={note} onInput={(e) => setOrderNote(e.currentTarget.value)} /></label>
-          {error && <p class="error" role="alert">{error}</p>}
-          <button class="button" disabled={state === "sending"}>{state === "sending" ? "Envoi…" : `Envoyer la commande (${plural(total, "article")})`}</button>
-          <p class="or">ou</p>
-          <a class="button green" href={whatsapp(WHATSAPP, message)} target="_blank" rel="noopener" onClick={(e) => { setError(""); if (complete()) setState("whatsapp"); else e.preventDefault(); }}><WhatsAppIcon />Envoyer par WhatsApp</a>
-          {state === "whatsapp" && <p class="notice">Commande envoyée sur WhatsApp ? <button type="button" class="link" onClick={() => { clear(); forget(); setState(""); }}>Vider ma liste</button></p>}
+          {error && (state === "failed" ? <div class="notice failed" role="alert"><strong>Votre commande n'est pas encore partie.</strong><p>{error}</p><p>Votre liste est gardée sur cet appareil. Réessayer ne crée jamais de commande en double.</p></div> : <p class="error" role="alert">{error}</p>)}
+          <button class="button" disabled={state === "sending"}>{state === "sending" ? "Envoi…" : state === "failed" ? "Réessayer" : `Envoyer la commande (${plural(total, "article")})`}</button>
           <p class="hint center">Prix, paiement et livraison sont confirmés sur WhatsApp.</p>
         </form>
       </main>

@@ -8,6 +8,8 @@ export type CatalogueProduct = {
   options: Option[];
   images: string[];
   cats: number[];
+  // En dirhams, absent tant que l'admin n'en a pas mis.
+  price?: number;
 };
 export type Banner = { id: number; image: string; link: string };
 // « banners » manque dans une copie faite avant leur arrivée.
