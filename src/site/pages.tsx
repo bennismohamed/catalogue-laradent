@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { CatalogueProduct } from "../lib/types";
+import type { Banner, CatalogueProduct } from "../lib/types";
 import { byName, photo, plural, slugify, WHATSAPP, WHATSAPP_LABEL, whatsapp } from "../lib/shared";
 import { add, useCart } from "./cart";
 import { description, loadDescriptions, type Shop } from "./data";
@@ -36,6 +36,49 @@ function covers(shop: Shop) {
   });
 }
 
+// Bannières choisies dans l'admin. Elles avancent seules jusqu'au premier toucher.
+function Banners({ shop }: { shop: Shop }) {
+  const track = useRef<HTMLUListElement>(null);
+  const [at, setAt] = useState(0);
+  const { banners } = shop;
+  // Les bannières suivantes attendent que la page soit chargée : la première passe seule.
+  const [rest, setRest] = useState(false);
+  useEffect(() => {
+    const go = () => setRest(true);
+    if (document.readyState === "complete") return go();
+    addEventListener("load", go);
+    return () => removeEventListener("load", go);
+  }, []);
+  const step = () => { const li = track.current?.children[1] as HTMLElement | undefined; return li ? li.offsetLeft - (track.current!.children[0] as HTMLElement).offsetLeft : 1; };
+  const show = (i: number) => track.current?.scrollTo({ left: i * step(), behavior: "smooth" });
+  useEffect(() => {
+    const t = track.current;
+    if (!t || banners.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => {
+      if (document.hidden || scrollY > t.offsetTop + t.offsetHeight) return;
+      const end = t.scrollLeft + t.clientWidth >= t.scrollWidth - 4;
+      if (t.scrollWidth > t.clientWidth + 4) show(end ? 0 : Math.round(t.scrollLeft / step()) + 1);
+    }, 6000);
+    const stop = () => clearInterval(timer);
+    const box = t.parentElement!;
+    for (const e of ["pointerdown", "wheel", "focusin"]) box.addEventListener(e, stop, { passive: true, once: true });
+    return stop;
+  }, [banners]);
+  if (!banners.length) return null;
+  const target = (b: Banner) => { const [, kind, slug = ""] = b.link.split("/"); return kind === "produit" ? shop.bySlug.get(slug)?.name : kind === "categorie" ? shop.categoryBySlug.get(slug)?.name : undefined; };
+  return (
+    <section class="banners" aria-label="À la une">
+      <ul ref={track} onScroll={(e) => setAt(Math.min(banners.length - 1, Math.round(e.currentTarget.scrollLeft / step())))}>{banners.map((b, i) => {
+        const name = target(b);
+        const img = (!i || rest) && <img src={photo(b.image, "l")} width="1080" height="540" alt={name ?? "Annonce Laradent"} decoding="async" fetchpriority={i ? "low" : "high"} />;
+        // Un produit masqué depuis : la bannière reste, sans lien.
+        return <li key={b.id}>{name ? <a href={b.link}>{img}</a> : img}</li>;
+      })}</ul>
+      {banners.length > 1 && <div class="dots">{banners.map((b, i) => <button type="button" key={b.id} aria-label={`Bannière ${i + 1}`} aria-current={i === at ? "true" : undefined} onClick={() => show(i)} />)}</div>}
+    </section>
+  );
+}
+
 export function Home({ shop }: { shop: Shop }) {
   const tiles = useMemo(() => covers(shop), [shop]);
   const top = useMemo(() => [...shop.brands].sort((a, b) => b.count - a.count).slice(0, 12), [shop]);
@@ -45,10 +88,11 @@ export function Home({ shop }: { shop: Shop }) {
       <main>
         <h1 class="sr">Catalogue Laradent, produits médico-dentaires</h1>
         <a href="/recherche" class="search-link"><Icon name="search" />Chercher parmi {shop.products.length} produits</a>
+        <Banners shop={shop} />
         <ul class="tiles">
           {tiles.map(({ c, p, count }, i) => (
             <li key={c.id}><a href={`/categorie/${c.slug}`} class="tile">
-              <span class="shot"><Photo p={p} eager={i < 4} /></span>
+              <span class="shot"><Photo p={p} eager={i < 4 && !shop.banners.length} /></span>
               <span class="tile-name">{c.name}</span>
               <span class="tile-count">{plural(count, "produit")}</span>
             </a></li>

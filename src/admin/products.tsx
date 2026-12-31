@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { photo, plain, plural, slugify } from "../lib/shared";
 import { loadBrands } from "./brands";
 import { db, message, publish, type AdminCategory, type Product } from "./db";
+import { uploadPhoto } from "./image";
 import { Bar, Failed, Icon, Loading, open, setGuard } from "./ui";
 
 const FIELDS = "id,slug,name,brand,description,options,images,category_ids,active";
@@ -50,7 +51,7 @@ export function Products() {
       <Bar title="Produits"><button type="button" class="button small" onClick={() => open("produits/nouveau")}><Icon name="plus" />Ajouter</button></Bar>
       <main>
         <input type="search" class="find" placeholder="Nom ou marque" aria-label="Chercher un produit" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
-        <button type="button" class="link manage" onClick={() => open("marques")}>Gérer les marques</button>
+        <div class="manage"><button type="button" class="button ghost" onClick={() => open("bannieres")}>Bannières</button><button type="button" class="button ghost" onClick={() => open("marques")}>Marques</button></div>
         <div class="chips">{FILTERS.map(([k, name, test]) => <button type="button" key={k} class="chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{name}{list && k !== "all" ? ` (${list.filter(test).length})` : ""}</button>)}</div>
         {error ? <Failed text={error} retry={load} /> : !list ? <Loading /> : (
           <><p class="hint count">{plural(shown.length, "produit")}</p>
@@ -64,41 +65,6 @@ export function Products() {
       </main>
     </>
   );
-}
-
-// Photo du téléphone -> deux versions légères sur fond blanc.
-async function resize(file: File): Promise<{ s: Blob; l: Blob; ext: string }> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const draw = (max: number, type: string, quality: number) => new Promise<Blob>((ok, no) => {
-      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(img.naturalWidth * k));
-      c.height = Math.max(1, Math.round(img.naturalHeight * k));
-      const g = c.getContext("2d")!;
-      g.fillStyle = "#fff";
-      g.fillRect(0, 0, c.width, c.height);
-      g.imageSmoothingQuality = "high";
-      g.drawImage(img, 0, 0, c.width, c.height);
-      c.toBlob((b) => (b ? ok(b) : no(new Error("photo"))), type, quality);
-    });
-    const s = await draw(400, "image/webp", 0.76);
-    // Safari ancien ne sait pas écrire du WebP et rend du PNG : JPEG à la place.
-    if (s.type !== "image/webp") return { s: await draw(400, "image/jpeg", 0.8), l: await draw(1100, "image/jpeg", 0.84), ext: "jpg" };
-    return { s, l: await draw(1100, "image/webp", 0.82), ext: "webp" };
-  } finally { URL.revokeObjectURL(url); }
-}
-
-async function upload(file: File): Promise<string> {
-  const { s, l, ext } = await resize(file);
-  const name = `${crypto.randomUUID().replace(/-/g, "")}.${ext}`;
-  const options = { cacheControl: "31536000", contentType: s.type };
-  const results = await Promise.all([db.storage.from("photos").upload(`s/${name}`, s, options), db.storage.from("photos").upload(`l/${name}`, l, options)]);
-  for (const r of results) if (r.error) throw r.error;
-  return name;
 }
 
 type Draft = Omit<Product, "id" | "slug" | "options"> & { options: { name: string; values: string }[] };
@@ -115,6 +81,7 @@ export function ProductForm({ id }: { id: number | null }) {
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<"" | "photo" | "save">("");
+  const [sending, setSending] = useState("");
   const start = useRef("");
   const slug = useRef("");
 
@@ -156,8 +123,9 @@ export function ProductForm({ id }: { id: number | null }) {
 
   const addPhotos = async (files: File[]) => {
     setBusy("photo"); setError("");
-    for (const f of files) {
-      try { const name = await upload(f); setDraft((d) => ({ ...d!, images: [...d!.images, name] })); }
+    for (const [i, f] of files.entries()) {
+      setSending(files.length > 1 ? `Envoi ${i + 1} sur ${files.length}…` : "Envoi…");
+      try { const name = await uploadPhoto(f); setDraft((d) => ({ ...d!, images: [...d!.images, name] })); }
       catch { setError(`La photo « ${f.name} » n'a pas pu être ajoutée. Essayez une autre photo.`); }
     }
     setBusy("");
@@ -221,9 +189,13 @@ export function ProductForm({ id }: { id: number | null }) {
                 <button type="button" class="round" aria-label={`Retirer la photo ${i + 1}`} onClick={() => set({ images: draft.images.filter((x) => x !== f) })}><Icon name="close" /></button>
                 {i ? <button type="button" class="first" onClick={() => set({ images: [f, ...draft.images.filter((x) => x !== f)] })}>Mettre en 1er</button> : <span class="first">Principale</span>}</li>
             ))}
-            <li><label class="add-photo"><Icon name="camera" />{busy === "photo" ? "Envoi…" : "Ajouter"}
-              <input type="file" accept="image/*" multiple disabled={!!busy} onChange={(e) => { const files = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ""; addPhotos(files); }} /></label></li>
           </ul>
+          {/* Deux boutons : sur Android, un seul champ ne propose pas toujours l'appareil photo. */}
+          <div class="two">{([["Photo", "camera", true], ["Galerie", "gallery", false]] as const).map(([text, icon, camera]) => (
+            <label key={icon} class="button ghost pick"><Icon name={icon} />{text}
+              <input type="file" accept="image/*" multiple={!camera} capture={camera ? "environment" : undefined} disabled={!!busy} onChange={(e) => { const files = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ""; addPhotos(files); }} /></label>
+          ))}</div>
+          {busy === "photo" && <p class="hint" role="status">{sending}</p>}
         </fieldset>
         <label class="field"><span>Nom</span><input value={draft.name} maxLength={200} onInput={(e) => set({ name: e.currentTarget.value })} /></label>
         <label class="field"><span>Marque</span>

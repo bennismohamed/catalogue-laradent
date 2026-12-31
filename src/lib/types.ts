@@ -9,7 +9,9 @@ export type CatalogueProduct = {
   images: string[];
   cats: number[];
 };
-export type Catalogue = { categories: Category[]; products: CatalogueProduct[] };
+export type Banner = { id: number; image: string; link: string };
+// « banners » manque dans une copie faite avant leur arrivée.
+export type Catalogue = { banners?: Banner[]; categories: Category[]; products: CatalogueProduct[] };
 
 // Ligne de commande telle qu'enregistrée.
 export type OrderLine = { id: number; name: string; brand: string; option: string; note?: string; qty: number; image: string | null };

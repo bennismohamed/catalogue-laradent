@@ -1,8 +1,9 @@
-import type { Catalogue, CatalogueProduct, Category } from "../lib/types";
+import type { Banner, Catalogue, CatalogueProduct, Category } from "../lib/types";
 import { byName, plain, slugify } from "../lib/shared";
 
 export type Brand = { name: string; slug: string; count: number };
 export type Shop = {
+  banners: Banner[];
   products: CatalogueProduct[];
   byId: Map<number, CatalogueProduct>;
   bySlug: Map<string, CatalogueProduct>;
@@ -33,7 +34,7 @@ export async function loadShop(): Promise<Shop> {
   return build(await res.json());
 }
 
-export function build({ categories, products }: Catalogue): Shop {
+export function build({ banners = [], categories, products }: Catalogue): Shop {
   const byCat = new Map(categories.map((c) => [c.id, c]));
   // Un produit rangé dans une sous-catégorie appartient aussi à ses parentes.
   const membership = new Map<number, Set<number>>();
@@ -87,6 +88,7 @@ export function build({ categories, products }: Catalogue): Shop {
   }
 
   return {
+    banners,
     products,
     byId: new Map(products.map((p) => [p.id, p])),
     bySlug: new Map(products.map((p) => [p.slug, p])),
