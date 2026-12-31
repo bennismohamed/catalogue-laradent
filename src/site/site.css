@@ -145,7 +145,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 var(--pad) 24px; }
 .lines .stepper { grid-column: 2 / 4; max-width: 170px; background: var(--shot); color: var(--ink); }
 .lines .stepper button:active { background: var(--line); }
 .order form { display: grid; gap: 14px; margin-top: 28px; }
-.failed { display: grid; gap: 6px; border-left: 4px solid var(--red); }
+.failed { display: grid; gap: 6px; }
+.failed strong { color: var(--red); }
 .again { grid-column: 2 / 4; min-width: 0; }
 .again .options:last-child { margin: 0; }
 main:focus { outline: none; }

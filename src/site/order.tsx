@@ -122,7 +122,7 @@ export function OrderPage({ shop }: { shop: Shop }) {
           <label class="field"><span>Ville <small>(facultatif)</small></span><input name="city" autocomplete="address-level2" maxLength={80} {...field("city")} /></label>
           {Object.values(who).some((v) => v) && <p class="hint">Gardées sur cet appareil pour votre prochaine commande. <button type="button" class="link" onClick={() => { try { localStorage.removeItem(KEY); } catch { /* navigation privée */ } forget(); setWho(empty); }}>Effacer</button></p>}
           <label class="field"><span>Remarque <small>(facultatif)</small></span><textarea rows={3} maxLength={1000} value={note} onInput={(e) => setOrderNote(e.currentTarget.value)} /></label>
-          {error && (state === "failed" ? <div class="notice failed" role="alert"><strong>Votre commande n'est pas encore partie.</strong><p>{error}</p><p>Votre liste est gardée sur cet appareil. Réessayer ne crée jamais de commande en double.</p></div> : <p class="error" role="alert">{error}</p>)}
+          {error && (state === "failed" ? <div class="notice failed" role="alert"><strong>Votre commande n'est pas confirmée.</strong><p>{error}</p><p>Votre liste est gardée. Touchez « Réessayer » : la même commande n'est jamais enregistrée deux fois.</p></div> : <p class="error" role="alert">{error}</p>)}
           <button class="button" disabled={state === "sending"}>{state === "sending" ? "Envoi…" : state === "failed" ? "Réessayer" : `Envoyer la commande (${plural(total, "article")})`}</button>
           <p class="hint center">Prix, paiement et livraison sont confirmés sur WhatsApp.</p>
         </form>
