@@ -97,8 +97,8 @@ export function Banners() {
 
 function Editor({ row, file: first, data, onClose, onDone }: { row: Row | null; file: File | null; data: Data; onClose: () => void; onDone: (text: string) => void }) {
   const [file, setFile] = useState(first);
-  const [whole, setWhole] = useState(false);
-  const [made, setMade] = useState<{ blob: Blob; url: string; fits: boolean; small: boolean } | null>(null);
+  const [whole, setWhole] = useState<boolean | null>(null);
+  const [made, setMade] = useState<{ blob: Blob; url: string; whole: boolean; fits: boolean; small: boolean } | null>(null);
   const [kind, setKind] = useState(row?.link.split("/")[1] ?? "");
   const [slug, setSlug] = useState(row?.link.split("/")[2] ?? "");
   const [query, setQuery] = useState("");
@@ -150,9 +150,9 @@ function Editor({ row, file: first, data, onClose, onDone }: { row: Row | null; 
       <header class="top"><button type="button" class="round" aria-label="Retour" onClick={() => { if (!dirty || confirm("Quitter sans enregistrer la bannière ?")) onClose(); }}><Icon name="back" /></button><h1>{row ? "Modifier la bannière" : "Nouvelle bannière"}</h1></header>
       <main><form class="form" onSubmit={save} noValidate>
         <div class="banner-preview">{made ? <img src={made.url} alt="Aperçu de la bannière" /> : row && !file ? <img src={photo(row.image, "l")} alt="Bannière actuelle" /> : <Loading />}</div>
-        {made && !made.fits && <div class="tabs"><button type="button" aria-pressed={!whole} onClick={() => setWhole(false)}>Remplir le cadre</button><button type="button" aria-pressed={whole} onClick={() => setWhole(true)}>Image entière</button></div>}
+        {made && !made.fits && <div class="tabs"><button type="button" aria-pressed={!made.whole} onClick={() => setWhole(false)}>Remplir le cadre</button><button type="button" aria-pressed={made.whole} onClick={() => setWhole(true)}>Image entière</button></div>}
         {made?.small && <p class="notice">Cette image est petite, elle sera un peu floue.</p>}
-        <Pick plain text="Changer l'image" onFile={(f) => { setWhole(false); setMade(null); setFile(f); }} />
+        <Pick plain text="Changer l'image" onFile={(f) => { setWhole(null); setMade(null); setFile(f); }} />
         <label class="field"><span>Quand le client touche la bannière</span>
           <select value={kind} onChange={(e) => { setKind(e.currentTarget.value); setSlug(""); setQuery(""); }}>
             <option value="">Rien ne s'ouvre</option><option value="categorie">Ouvrir une catégorie</option><option value="produit">Ouvrir un produit</option>

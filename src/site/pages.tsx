@@ -36,7 +36,7 @@ function covers(shop: Shop) {
   });
 }
 
-// Bannières choisies dans l'admin. Elles avancent seules jusqu'au premier toucher.
+// Bannières choisies dans l'admin.
 function Banners({ shop }: { shop: Shop }) {
   const track = useRef<HTMLUListElement>(null);
   const [at, setAt] = useState(0);
@@ -51,18 +51,24 @@ function Banners({ shop }: { shop: Shop }) {
   }, []);
   const step = () => track.current?.clientWidth || 1;
   const show = (i: number) => track.current?.scrollTo({ left: i * step(), behavior: "smooth" });
+  // Elles avancent seules, sur téléphone aussi. Un toucher ou un glissement relance l'attente.
   useEffect(() => {
     const t = track.current;
     if (!t || banners.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(() => {
-      if (document.hidden || scrollY > t.offsetTop + t.offsetHeight) return;
-      const end = t.scrollLeft + t.clientWidth >= t.scrollWidth - 4;
-      if (t.scrollWidth > t.clientWidth + 4) show(end ? 0 : Math.round(t.scrollLeft / step()) + 1);
-    }, 6000);
-    const stop = () => clearInterval(timer);
     const box = t.parentElement!;
-    for (const e of ["pointerdown", "wheel", "focusin"]) box.addEventListener(e, stop, { passive: true, once: true });
-    return stop;
+    let timer = 0, held = false;
+    const wait = () => { clearTimeout(timer); timer = window.setTimeout(next, 6000); };
+    const next = () => {
+      const seen = !document.hidden && scrollY < t.offsetTop + t.offsetHeight;
+      if (seen && !held && !box.querySelector(":focus-visible")) show(t.scrollLeft + t.clientWidth >= t.scrollWidth - 4 ? 0 : Math.round(t.scrollLeft / step()) + 1);
+      wait();
+    };
+    const hold = () => { held = true; wait(); };
+    const free = () => { held = false; wait(); };
+    const on: [EventTarget, string, () => void][] = [[box, "touchstart", hold], [box, "touchend", free], [box, "touchcancel", free], [box, "pointerdown", wait], [box, "focusin", wait], [t, "scroll", wait]];
+    for (const [el, e, f] of on) el.addEventListener(e, f, { passive: true });
+    wait();
+    return () => { clearTimeout(timer); for (const [el, e, f] of on) el.removeEventListener(e, f); };
   }, [banners]);
   if (!banners.length) return null;
   const target = (b: Banner) => { const [, kind, slug = ""] = b.link.split("/"); return kind === "produit" ? shop.bySlug.get(slug)?.name : kind === "categorie" ? shop.categoryBySlug.get(slug)?.name : undefined; };

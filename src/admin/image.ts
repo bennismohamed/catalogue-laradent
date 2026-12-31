@@ -46,9 +46,11 @@ export async function uploadPhoto(file: File): Promise<string> {
 
 export const BANNER = [1280, 512] as const;
 // Image choisie -> bannière 5:2. « whole » montre l'image entière, avec des bords de la couleur de son coin.
-export const makeBanner = (file: File, whole: boolean) => decode(file, async (img) => {
+export const makeBanner = (file: File, choice: boolean | null) => decode(file, async (img) => {
   const [W, H] = BANNER, w = img.naturalWidth, h = img.naturalHeight;
   const [c, g] = canvas(W, H);
+  // Sans choix : une affiche en largeur reste entière, une photo remplit le cadre.
+  const whole = choice ?? w / h >= 1.6;
   const k = whole ? Math.min(W / w, H / h) : Math.max(W / w, H / h);
   if (whole) { g.drawImage(img, 0, 0, Math.min(8, w), Math.min(8, h), 0, 0, W, H); const [r, v, b] = g.getImageData(4, 4, 1, 1).data; g.fillStyle = `rgb(${r} ${v} ${b})`; g.fillRect(0, 0, W, H); }
   g.drawImage(img, (W - w * k) / 2, (H - h * k) / 2, w * k, h * k);
@@ -56,7 +58,7 @@ export const makeBanner = (file: File, whole: boolean) => decode(file, async (im
   const type = blob.type === "image/webp" ? "image/webp" : "image/jpeg";
   // Première image de l'accueil : elle doit rester légère.
   for (const q of type === "image/webp" ? [0.76, 0.66, 0.55, 0.45] : [0.82, 0.72, 0.6, 0.5]) if (blob.type !== type || blob.size > 60_000) blob = await encode(c, type, q);
-  return { blob, fits: Math.abs(w / h / (W / H) - 1) < 0.03, small: w < 800 };
+  return { blob, whole, fits: Math.abs(w / h / (W / H) - 1) < 0.03, small: w < 800 };
 });
 export async function uploadBanner(blob: Blob): Promise<string> {
   const name = fileName(blob);
